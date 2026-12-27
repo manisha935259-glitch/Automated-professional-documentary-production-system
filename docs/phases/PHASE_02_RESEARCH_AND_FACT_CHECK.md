@@ -1,6 +1,6 @@
 # Phase 2 — Research and Fact-check Engine
 
-**Status:** Strict evidence registry and deterministic candidate-claim extractor are implemented. No web-search provider or automatic claim-verification model is connected yet.
+**Status:** Strict evidence registry, deterministic candidate-claim extractor, and Phase 1 project/API integration are implemented. No web-search provider or automatic claim-verification model is connected yet.
 
 ## Goal
 
@@ -22,7 +22,7 @@ This phase must never silently rewrite narration or claim that an unchecked stat
 
 ## Implemented foundation
 
-The app/claim_extractor.py module identifies likely factual sentences using transparent date, number, causal, definition, and science-related cues. It preserves exact offsets and always marks candidates unverified. This is candidate discovery, not fact-checking.
+The app/claim_extractor.py module identifies likely factual sentences using transparent date, number, causal, definition, and science-related cues. It preserves exact offsets and always marks candidates unverified. This is candidate discovery, not fact-checking. The project page now provides a candidate-research action, stores a versioned JSON report, and displays exact claim excerpts and review flags. A new script version marks older research reports stale. The API rechecks the saved script SHA-256 before extraction.
 
 The app/research.py module defines strict version 1.0 models for evidence sources, claims, evidence links, and research reports. It validates:
 - HTTP(S) source URLs and source metadata.
@@ -47,7 +47,7 @@ The app/research.py module defines strict version 1.0 models for evidence source
 
 ## Next implementation steps
 
-1. Add a research job record and a project UI for claim review.
-2. Add a source-search adapter with a strict opened-source/provenance boundary.
-3. Add evidence capture and citation export.
-4. Add tests for stale script versions, duplicate claims, provider failures, source provenance, and report approval.
+1. Add a source-search adapter with a strict opened-source/provenance boundary.
+2. Add evidence capture and citation export.
+3. Add human review actions for claim status and evidence links.
+4. Add tests for duplicate claims, provider failures, source provenance, and report approval.
