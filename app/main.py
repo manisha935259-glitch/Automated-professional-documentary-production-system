@@ -667,10 +667,13 @@ def analysis_page(project_id: str, analysis_id: str) -> str:
     source_text = script_row["original_text"] if script_row else ""
     card_parts = []
     for index, scene in enumerate(result["scenes"]):
+        review_flags = json.loads(scene.get("review_flags_json", "[]"))
+        flags_html = ", ".join(html_escape(flag) for flag in review_flags) or "No review flags"
         card = (
             f'<article class="scene"><h3>Scene {scene["order_index"]}</h3>'
-            f'<p class="muted">Characters {scene["source_start"]}–{scene["source_end"]} · '
-            f'{scene["duration_seconds"] or 0}s estimated</p>'
+            f'<p class="muted">Visual type: <strong>{html_escape(scene["visual_type"])}</strong> · '
+            f'Characters {scene["source_start"]}–{scene["source_end"]} · {scene["duration_seconds"] or 0}s estimated</p>'
+            f'<p class="muted">Review flags: {flags_html}</p>'
             f'<pre>{html_escape(scene["narration_excerpt"])}</pre>'
         )
         if result["analysis"]["status"] == "needs_review":
@@ -704,7 +707,7 @@ def analysis_page(project_id: str, analysis_id: str) -> str:
     <link rel="stylesheet" href="/static/app.css"></head><body><main>
     <p><a href="/projects/{project_id}">← Project</a></p><h1>Scene plan — review ke liye</h1>
     <p>Status: {html_escape(result["analysis"]["status"])}</p>
-    <p>Paragraph-based draft. Narration excerpts are copied directly from the saved script. Durations are estimates, not measured audio timing.</p>
+    <p>Sentence-level visual suggestions use offline keyword cues, not AI semantic understanding. Review every visual. Narration is copied exactly; durations are estimates.</p>
     {scene_cards}{action}</main></body></html>"""
 
 
