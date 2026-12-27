@@ -294,6 +294,15 @@ def reorder_scenes(conn: sqlite3.Connection, analysis_id: str) -> None:
         conn.execute("UPDATE scenes SET order_index = ? WHERE id = ?", (order, row["id"]))
 
 
+def suggest_split_at(text: str, start: int, end: int) -> int | None:
+    excerpt = text[start:end]
+    midpoint = len(excerpt) // 2
+    sentence_ends = [match.end() for match in re.finditer(r"[.!?।][ \\t]+", excerpt)]
+    candidates = sentence_ends or [match.end() for match in re.finditer(r"\\s+", excerpt)]
+    valid = [point for point in candidates if 0 < point < len(excerpt)]
+    return start + min(valid, key=lambda point: abs(point - midpoint)) if valid else None
+
+
 def split_scene(project_id: str, scene_id: str, split_at: int) -> dict[str, Any]:
     with connect_db() as conn:
         row = conn.execute(
@@ -588,19 +597,44 @@ def web_analyse(project_id: str, script_id: str = Form(...)) -> RedirectResponse
 @app.get("/projects/{project_id}/analysis/{analysis_id}", response_class=HTMLResponse)
 def analysis_page(project_id: str, analysis_id: str) -> str:
     result = get_analysis(project_id, analysis_id)
-    scene_cards = "".join(
-        f'<article class="scene"><h3>Scene {s["order_index"]}</h3>'
-        f'<p class="muted">Characters {s["source_start"]}–{s["source_end"]} · '
-        f'{s["duration_seconds"] or 0}s estimated</p>'
-        f'<pre>{html_escape(s["narration_excerpt"])}</pre>'
-        + (f'<form method="post" action="/projects/{project_id}/scenes/{s["id"]}/visual">'
-           f'<label>Visual idea<textarea name="visual_intent" rows="2" required>{html_escape(s["visual_intent"])}</textarea></label>'
-           f'<button type="submit">Save visual idea</button></form>'
-           if result["analysis"]["status"] == "needs_review" else
-           f'<p>{html_escape(s["visual_intent"])}</p>')
-        + '</article>'
-        for s in result["scenes"]
-    )
+    script_row = None
+    with connect_db() as conn:
+        script_row = conn.execute(
+            "SELECT s.original_text FROM scripts s JOIN analyses a ON a.script_id = s.id WHERE a.id = ?",
+            (analysis_id,),
+        ).fetchone()
+    source_text = script_row["original_text"] if script_row else ""
+    card_parts = []
+    for index, scene in enumerate(result["scenes"]):
+        card = (
+            f'<article class="scene"><h3>Scene {scene["order_index"]}</h3>'
+            f'<p class="muted">Characters {scene["source_start"]}–{scene["source_end"]} · '
+            f'{scene["duration_seconds"] or 0}s estimated</p>'
+            f'<pre>{html_escape(scene["narration_excerpt"])}</pre>'
+        )
+        if result["analysis"]["status"] == "needs_review":
+            card += (
+                f'<form method="post" action="/projects/{project_id}/scenes/{scene["id"]}/visual">'
+                f'<label>Visual idea<textarea name="visual_intent" rows="2" required>{html_escape(scene["visual_intent"])}</textarea></label>'
+                f'<button type="submit">Save visual idea</button></form>'
+            )
+            suggested = suggest_split_at(source_text, scene["source_start"], scene["source_end"])
+            if suggested is not None:
+                card += (
+                    f'<form method="post" action="/projects/{project_id}/scenes/{scene["id"]}/split">'
+                    f'<label>Split at character position<input type="number" name="split_at" '
+                    f'min="{scene["source_start"] + 1}" max="{scene["source_end"] - 1}" value="{suggested}" required></label>'
+                    f'<button type="submit">Split this scene</button></form>'
+                )
+            if index < len(result["scenes"]) - 1:
+                card += (
+                    f'<form method="post" action="/projects/{project_id}/scenes/{scene["id"]}/combine-next">'
+                    f'<button type="submit">Combine with next scene</button></form>'
+                )
+        else:
+            card += f'<p>{html_escape(scene["visual_intent"])}</p>'
+        card_parts.append(card + '</article>')
+    scene_cards = "".join(card_parts)
     action = ""
     if result["analysis"]["status"] == "needs_review":
         action = f'<form method="post" action="/projects/{project_id}/analysis/{analysis_id}/approve"><button type="submit">Approve this scene plan</button></form>'
@@ -626,6 +660,22 @@ def web_update_scene_visual(
         raise HTTPException(status_code=404, detail="Scene nahi mila.")
     return RedirectResponse(
         url=f"/projects/{project_id}/analysis/{row['analysis_id']}", status_code=303
+    )
+
+
+@app.post("/projects/{project_id}/scenes/{scene_id}/split")
+def web_split_scene(project_id: str, scene_id: str, split_at: int = Form(...)) -> RedirectResponse:
+    result = split_scene(project_id, scene_id, split_at)
+    return RedirectResponse(
+        url=f"/projects/{project_id}/analysis/{result['analysis']['id']}", status_code=303
+    )
+
+
+@app.post("/projects/{project_id}/scenes/{scene_id}/combine-next")
+def web_combine_scene(project_id: str, scene_id: str) -> RedirectResponse:
+    result = combine_scene_with_next(project_id, scene_id)
+    return RedirectResponse(
+        url=f"/projects/{project_id}/analysis/{result['analysis']['id']}", status_code=303
     )
 
 
