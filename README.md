@@ -17,7 +17,9 @@ A staged system for producing professional faceless documentaries from a user-su
 - Paste a final narration or upload a UTF-8 `.txt` / `.md` script.
 - Preserve exact script text and create a SHA-256 fingerprint.
 - Keep later script edits as new versions; old versions remain intact.
-- Generate a draft scene plan from paragraph boundaries.
+- Generate sentence-level scene plans using bilingual keyword-based visual cues.
+- Optionally use an OpenAI-compatible AI planner when credentials and model are configured.
+- Fall back to offline visual planning if the remote planner is not configured or unavailable.
 - Preserve exact source ranges and all original characters.
 - Estimate scene reading time using a configurable words-per-minute assumption. Estimates are not measured narration timing.
 - Edit each scene's visual idea and approve the current plan.
@@ -41,6 +43,8 @@ uvicorn app.main:app --reload
 
 Open http://127.0.0.1:8000 in your browser.
 
+Optional AI planner configuration: copy `.env.example` to `.env`, then set `SCENE_PLANNER_API_KEY` and `SCENE_PLANNER_MODEL` in your private environment. Never commit `.env` or paste API keys into source files. If these values are absent, the offline planner is used. The provider supports an OpenAI-compatible API base URL. The script sent to the provider is the user's narration; review the provider's data-handling terms before enabling it.
+
 The app stores its local SQLite database under `data/` by default. Do not expose this prototype to the public internet. Local project data and scripts are ignored by Git.
 
 ## Run tests
@@ -53,7 +57,7 @@ GitHub Actions is configured to run the test suite on branch pushes and pull req
 
 ## Current limits
 
-- The first segmentation is paragraph-based; it does not yet understand documentary story structure semantically.
-- No AI provider is connected. No AI analysis is claimed.
+- The offline planner uses transparent keyword heuristics; it is not semantic AI and every suggestion requires human review.
+- An optional OpenAI-compatible provider adapter is implemented, but no API key or model is configured by default.
 - Claim verification, source research, asset search/licensing, 3D, maps, motion graphics, audio production and video rendering belong to later phases.
 - Scene split/combine and full approval audit UI remain future Phase 1 work.
