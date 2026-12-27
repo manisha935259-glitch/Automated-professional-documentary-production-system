@@ -19,6 +19,7 @@ from app.scene_planner import validate_scene_plan
 from app.planner_provider import build_scene_planner_provider
 from app.claim_extractor import HeuristicClaimExtractor
 from app.research import ResearchReport, validate_claims_against_script
+from app.script_json import parse_documentary_json
 
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("DOCUMENTARY_DATA_DIR", APP_DIR.parent / "data"))
@@ -65,6 +66,7 @@ def init_db() -> None:
                 source_kind TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 parent_version_id TEXT REFERENCES scripts(id),
+                source_payload_json TEXT,
                 UNIQUE(project_id, version_number)
             );
             CREATE TABLE IF NOT EXISTS analyses (
@@ -107,6 +109,9 @@ def init_db() -> None:
             """
         )
         # Lightweight forward migration for databases created by earlier prototype commits.
+        script_columns = {row["name"] for row in conn.execute("PRAGMA table_info(scripts)")}
+        if "source_payload_json" not in script_columns:
+            conn.execute("ALTER TABLE scripts ADD COLUMN source_payload_json TEXT")
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(analyses)")}
         if "approved_at" not in columns:
             conn.execute("ALTER TABLE analyses ADD COLUMN approved_at TEXT")
@@ -142,6 +147,10 @@ class ProjectCreate(BaseModel):
 class ScriptCreate(BaseModel):
     text: str
     source_kind: str = "pasted_text"
+
+
+class ScriptJSONCreate(BaseModel):
+    raw_json: str = Field(min_length=2, max_length=2_000_000)
 
 
 class ScriptVersionCreate(BaseModel):
@@ -206,7 +215,7 @@ def get_project(project_id: str) -> dict[str, Any]:
     return dict(row)
 
 
-def save_script(project_id: str, text: str, source_kind: str, parent_script_id: str | None = None) -> dict[str, Any]:
+def save_script(project_id: str, text: str, source_kind: str, parent_script_id: str | None = None, source_payload_json: str | None = None) -> dict[str, Any]:
     get_project(project_id)
     if not text.strip():
         raise HTTPException(status_code=422, detail="Script khaali hai.")
@@ -223,9 +232,9 @@ def save_script(project_id: str, text: str, source_kind: str, parent_script_id: 
         parent_id = parent_script_id if parent_script_id is not None else (None if latest is None else latest["id"])
         conn.execute(
             """INSERT INTO scripts
-            (id, project_id, version_number, original_text, content_sha256, source_kind, created_at, parent_version_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (script_id, project_id, version, text, digest, source_kind, now_iso(), parent_id),
+            (id, project_id, version_number, original_text, content_sha256, source_kind, created_at, parent_version_id, source_payload_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (script_id, project_id, version, text, digest, source_kind, now_iso(), parent_id, source_payload_json),
         )
         # A new script version invalidates approvals and analyses tied to older versions.
         conn.execute(
@@ -664,6 +673,29 @@ def api_get_project(project_id: str) -> dict[str, Any]:
 @app.post("/api/projects/{project_id}/scripts")
 def api_add_script(project_id: str, data: ScriptCreate) -> dict[str, Any]:
     return save_script(project_id, data.text, data.source_kind)
+
+
+@app.post("/api/projects/{project_id}/scripts/json")
+def api_add_json_script(project_id: str, data: ScriptJSONCreate) -> dict[str, Any]:
+    try:
+        parsed = parse_documentary_json(data.raw_json)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    project = get_project(project_id)
+    if parsed.target_seconds and project["target_duration_seconds"] is None:
+        with connect_db() as conn:
+            conn.execute(
+                "UPDATE projects SET target_duration_seconds = ? WHERE id = ?",
+                (parsed.target_seconds, project_id),
+            )
+    saved = save_script(
+        project_id, parsed.narration, "documentary_json",
+        source_payload_json=data.raw_json,
+    )
+    saved["title_from_json"] = parsed.title
+    saved["beat_count"] = len(parsed.beats)
+    saved["target_seconds"] = parsed.target_seconds
+    return saved
 
 
 @app.post("/api/projects/{project_id}/scripts/upload")
