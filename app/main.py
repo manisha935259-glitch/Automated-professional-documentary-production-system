@@ -706,7 +706,7 @@ def analysis_page(project_id: str, analysis_id: str) -> str:
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>Scene plan</title>
     <link rel="stylesheet" href="/static/app.css"></head><body><main>
     <p><a href="/projects/{project_id}">← Project</a></p><h1>Scene plan — review ke liye</h1>
-    <p>Status: {html_escape(result["analysis"]["status"])}</p>
+    <p>Status: {html_escape(result["analysis"]["status"])} · Planner: {html_escape(result["analysis"]["planner_id"])} v{html_escape(result["analysis"]["planner_version"])}</p>
     <p>Sentence-level visual suggestions use offline keyword cues, not AI semantic understanding. Review every visual. Narration is copied exactly; durations are estimates.</p>
     {scene_cards}{action}</main></body></html>"""
 
