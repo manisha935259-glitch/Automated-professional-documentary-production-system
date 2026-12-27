@@ -1,19 +1,37 @@
 # Automated Professional Documentary Production System
 
-A modular system for turning a user-supplied documentary script into a polished, faceless documentary.
+A staged system for turning a user-supplied documentary script into a professional faceless documentary. The user's narration remains the source of truth and is never silently rewritten.
 
-## Project planning
+## Current status
 
-The initial architecture and production workflow are documented here:
+- Master architecture: `docs/MASTER_BLUEPRINT.md`
+- Phase 1 behavior: `docs/phases/PHASE_01_PROJECT_INTAKE_AND_SCRIPT_ANALYSIS.md`
+- Phase 1 technical contract: `docs/phases/PHASE_01_TECHNICAL_DESIGN.md`
+- Phase 1 prototype branch: `feature/phase-1-mvp`
+- Prototype includes project creation, script storage with SHA-256 fingerprint, and paragraph-based draft scene planning.
 
-- [Master Blueprint](docs/MASTER_BLUEPRINT.md)
+## Run the Phase 1 prototype
 
-The project is currently in the planning stage. No production engines or dependencies have been implemented yet.
+Requires Python 3.12 or newer.
 
-## Guiding principles
+```bash
+python -m venv .venv
+# Windows:
+.venv\Scripts\activate
+# macOS/Linux:
+source .venv/bin/activate
 
-- Preserve the user's original narration; do not silently rewrite it.
-- Use traceable sources and verify asset licences.
-- Prefer scientifically accurate visuals.
-- Build independent engines with clear inputs, outputs and tests.
-- Keep the workflow understandable for a non-technical operator.
+pip install -e ".[dev]"
+uvicorn app.main:app --reload
+```
+
+Open http://127.0.0.1:8000 in your browser.
+
+The app stores its local SQLite database under `data/` by default. Do not expose this prototype to the public internet. Local project data and scripts are ignored by Git.
+
+## Current prototype limits
+
+- Script input is pasted as text; document-file import is not implemented yet.
+- Scene planning is deterministic and paragraph-based, not AI-powered.
+- Visual ideas are placeholders for human review.
+- Timing, claim verification, asset search, 3D, audio and video rendering are not implemented in Phase 1 yet.
