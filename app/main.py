@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.scene_planner import validate_scene_plan
+from app.semantic_planner import HeuristicSemanticProvider
 
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("DOCUMENTARY_DATA_DIR", APP_DIR.parent / "data"))
@@ -239,45 +240,6 @@ def paragraph_ranges(text: str) -> list[tuple[int, int]]:
     return ranges
 
 
-class ParagraphFallbackProvider:
-    """Deterministic offline provider implementing the scene-planner contract."""
-
-    provider_id = "paragraph_fallback"
-    provider_version = "1.0"
-
-    def plan(self, request: dict[str, Any]) -> dict[str, Any]:
-        source = request["source_text"]
-        scenes = []
-        for order, (start, end) in enumerate(paragraph_ranges(source), 1):
-            excerpt = source[start:end]
-            word_count = len(excerpt.split())
-            duration = round((word_count / max(int(request["timing_rate_wpm"]), 1)) * 60, 1)
-            scenes.append({
-                "scene_id": f"scene-{order}",
-                "order_index": order,
-                "source_start": start,
-                "source_end": end,
-                "narration_excerpt": excerpt,
-                "visual_intent": "Visual direction required: add a suitable documentary visual after editorial review.",
-                "visual_type": "unknown",
-                "duration_seconds": duration,
-                "duration_type": "estimated",
-                "review_flags": ["visual_direction_needs_human_review"],
-            })
-        return {
-            "contract_version": "1.0",
-            "project_id": request["project_id"],
-            "script_id": request["script_id"],
-            "script_sha256": request["script_sha256"],
-            "planner_id": self.provider_id,
-            "planner_version": self.provider_version,
-            "status": "warning",
-            "scenes": scenes,
-            "warnings": ["Semantic AI planning is not configured; deterministic paragraph fallback was used."],
-            "unresolved_items": ["Visual selection and scene boundaries require human review."],
-        }
-
-
 def run_analysis(project_id: str, script_id: str) -> dict[str, Any]:
     project = get_project(project_id)
     with connect_db() as conn:
@@ -303,7 +265,7 @@ def run_analysis(project_id: str, script_id: str) -> dict[str, Any]:
         "timing_rate_wpm": ESTIMATED_WORDS_PER_MINUTE,
         "source_text": source,
     }
-    provider = ParagraphFallbackProvider()
+    provider = HeuristicSemanticProvider()
     try:
         proposal = provider.plan(request)
         validated = validate_scene_plan(
