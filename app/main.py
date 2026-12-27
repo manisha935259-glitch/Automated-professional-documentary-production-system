@@ -15,6 +15,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app.scene_planner import validate_scene_plan
+
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("DOCUMENTARY_DATA_DIR", APP_DIR.parent / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -70,7 +72,11 @@ def init_db() -> None:
                 warnings_json TEXT NOT NULL DEFAULT '[]',
                 created_at TEXT NOT NULL,
                 approved_at TEXT,
-                timing_rate_wpm INTEGER NOT NULL DEFAULT 150
+                timing_rate_wpm INTEGER NOT NULL DEFAULT 150,
+                planner_id TEXT NOT NULL DEFAULT 'paragraph_fallback',
+                planner_version TEXT NOT NULL DEFAULT '1.0',
+                script_sha256 TEXT NOT NULL DEFAULT '',
+                planner_status TEXT NOT NULL DEFAULT 'warning'
             );
             CREATE TABLE IF NOT EXISTS scenes (
                 id TEXT PRIMARY KEY,
@@ -82,6 +88,8 @@ def init_db() -> None:
                 duration_seconds REAL,
                 duration_type TEXT NOT NULL DEFAULT 'unestimated',
                 visual_intent TEXT NOT NULL DEFAULT 'Scene ka visual idea needs review',
+                visual_type TEXT NOT NULL DEFAULT 'unknown',
+                review_flags_json TEXT NOT NULL DEFAULT '[]',
                 UNIQUE(analysis_id, order_index)
             );
             """
@@ -92,6 +100,19 @@ def init_db() -> None:
             conn.execute("ALTER TABLE analyses ADD COLUMN approved_at TEXT")
         if "timing_rate_wpm" not in columns:
             conn.execute("ALTER TABLE analyses ADD COLUMN timing_rate_wpm INTEGER NOT NULL DEFAULT 150")
+        for column, declaration in (
+            ("planner_id", "TEXT NOT NULL DEFAULT 'paragraph_fallback'"),
+            ("planner_version", "TEXT NOT NULL DEFAULT '1.0'"),
+            ("script_sha256", "TEXT NOT NULL DEFAULT ''"),
+            ("planner_status", "TEXT NOT NULL DEFAULT 'warning'"),
+        ):
+            if column not in columns:
+                conn.execute(f"ALTER TABLE analyses ADD COLUMN {column} {declaration}")
+        scene_columns = {row["name"] for row in conn.execute("PRAGMA table_info(scenes)")}
+        if "visual_type" not in scene_columns:
+            conn.execute("ALTER TABLE scenes ADD COLUMN visual_type TEXT NOT NULL DEFAULT 'unknown'")
+        if "review_flags_json" not in scene_columns:
+            conn.execute("ALTER TABLE scenes ADD COLUMN review_flags_json TEXT NOT NULL DEFAULT '[]'")
 
 
 @app.on_event("startup")
@@ -218,39 +239,111 @@ def paragraph_ranges(text: str) -> list[tuple[int, int]]:
     return ranges
 
 
+class ParagraphFallbackProvider:
+    """Deterministic offline provider implementing the scene-planner contract."""
+
+    provider_id = "paragraph_fallback"
+    provider_version = "1.0"
+
+    def plan(self, request: dict[str, Any]) -> dict[str, Any]:
+        source = request["source_text"]
+        scenes = []
+        for order, (start, end) in enumerate(paragraph_ranges(source), 1):
+            excerpt = source[start:end]
+            word_count = len(excerpt.split())
+            duration = round((word_count / max(int(request["timing_rate_wpm"]), 1)) * 60, 1)
+            scenes.append({
+                "scene_id": f"scene-{order}",
+                "order_index": order,
+                "source_start": start,
+                "source_end": end,
+                "narration_excerpt": excerpt,
+                "visual_intent": "Visual direction required: add a suitable documentary visual after editorial review.",
+                "visual_type": "unknown",
+                "duration_seconds": duration,
+                "duration_type": "estimated",
+                "review_flags": ["visual_direction_needs_human_review"],
+            })
+        return {
+            "contract_version": "1.0",
+            "project_id": request["project_id"],
+            "script_id": request["script_id"],
+            "script_sha256": request["script_sha256"],
+            "planner_id": self.provider_id,
+            "planner_version": self.provider_version,
+            "status": "warning",
+            "scenes": scenes,
+            "warnings": ["Semantic AI planning is not configured; deterministic paragraph fallback was used."],
+            "unresolved_items": ["Visual selection and scene boundaries require human review."],
+        }
+
+
 def run_analysis(project_id: str, script_id: str) -> dict[str, Any]:
-    get_project(project_id)
+    project = get_project(project_id)
     with connect_db() as conn:
         script = conn.execute(
             "SELECT * FROM scripts WHERE id = ? AND project_id = ?", (script_id, project_id)
         ).fetchone()
     if script is None:
         raise HTTPException(status_code=404, detail="Script version nahi mila.")
+
     source = script["original_text"]
-    ranges = paragraph_ranges(source)
-    if not ranges or "".join(source[a:b] for a, b in ranges) != source:
-        raise HTTPException(status_code=500, detail="Scene ranges original script se match nahi kar rahe.")
+    expected_sha256 = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    if expected_sha256 != script["content_sha256"]:
+        raise HTTPException(status_code=409, detail="Saved script fingerprint mismatch; scene planning stopped.")
+
+    request = {
+        "contract_version": "1.0",
+        "project_id": project_id,
+        "script_id": script_id,
+        "script_sha256": expected_sha256,
+        "language": project["language"],
+        "target_duration_seconds": project["target_duration_seconds"],
+        "timing_source": "estimated_reading_rate",
+        "timing_rate_wpm": ESTIMATED_WORDS_PER_MINUTE,
+        "source_text": source,
+    }
+    provider = ParagraphFallbackProvider()
+    try:
+        proposal = provider.plan(request)
+        validated = validate_scene_plan(
+            proposal,
+            source_text=source,
+            expected_sha256=expected_sha256,
+            expected_project_id=project_id,
+            expected_script_id=script_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Scene plan validation failed: {exc}") from exc
+
     analysis_id = str(uuid.uuid4())
     with connect_db() as conn:
         conn.execute(
-            "INSERT INTO analyses (id, project_id, script_id, status, created_at, timing_rate_wpm) VALUES (?, ?, ?, ?, ?, ?)",
-            (analysis_id, project_id, script_id, "needs_review", now_iso(), ESTIMATED_WORDS_PER_MINUTE),
+            """INSERT INTO analyses
+            (id, project_id, script_id, status, warnings_json, created_at, timing_rate_wpm,
+             planner_id, planner_version, script_sha256, planner_status)
+            VALUES (?, ?, ?, 'needs_review', ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                analysis_id, project_id, script_id,
+                json.dumps(validated.warnings + validated.unresolved_items, ensure_ascii=False),
+                now_iso(), ESTIMATED_WORDS_PER_MINUTE, validated.planner_id,
+                validated.planner_version, expected_sha256, validated.status,
+            ),
         )
-        for order, (start, end) in enumerate(ranges, 1):
-            excerpt = source[start:end]
-            word_count = len(excerpt.split())
-            estimated_seconds = round((word_count / max(ESTIMATED_WORDS_PER_MINUTE, 1)) * 60, 1)
+        for scene in validated.scenes:
             conn.execute(
                 """INSERT INTO scenes
-                (id, analysis_id, order_index, source_start, source_end, narration_excerpt, duration_seconds, duration_type, visual_intent)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'estimated', ?)""",
+                (id, analysis_id, order_index, source_start, source_end, narration_excerpt,
+                 duration_seconds, duration_type, visual_intent, visual_type, review_flags_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
-                    str(uuid.uuid4()), analysis_id, order, start, end, excerpt, estimated_seconds,
-                    "Paragraph-based scene suggestion; visual treatment needs review",
+                    str(uuid.uuid4()), analysis_id, scene.order_index, scene.source_start,
+                    scene.source_end, scene.narration_excerpt, scene.duration_seconds,
+                    scene.duration_type, scene.visual_intent, scene.visual_type,
+                    json.dumps(scene.review_flags, ensure_ascii=False),
                 ),
             )
     return get_analysis(project_id, analysis_id)
-
 
 def get_analysis(project_id: str, analysis_id: str) -> dict[str, Any]:
     with connect_db() as conn:
