@@ -81,7 +81,7 @@ def init_db() -> None:
                 narration_excerpt TEXT NOT NULL,
                 duration_seconds REAL,
                 duration_type TEXT NOT NULL DEFAULT 'unestimated',
-                visual_intent TEXT NOT NULL DEFAULT 'Visual idea needs review',
+                visual_intent TEXT NOT NULL DEFAULT 'Scene ka visual idea needs review',
                 UNIQUE(analysis_id, order_index)
             );
             """
@@ -126,7 +126,7 @@ class SceneSplit(BaseModel):
 def create_project(data: ProjectCreate) -> dict[str, Any]:
     title, language = data.title.strip(), data.language.strip()
     if not title or not language:
-        raise HTTPException(status_code=422, detail="Project title aur language zaroori hain.")
+        raise HTTPException(status_code=422, detail="Project ka naam aur language zaroori hain.")
     project_id = str(uuid.uuid4())
     with connect_db() as conn:
         conn.execute(
@@ -513,13 +513,13 @@ def home() -> str:
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Documentary Production — Phase 1</title><link rel="stylesheet" href="/static/app.css"></head>
-    <body><main><h1>Documentary Production System</h1><p>Phase 1: Project Intake</p>
+    <body><main><h1>Documentary Production System</h1><p>Phase 1: Project shuru karein</p>
     <form method="post" action="/projects">
-      <label>Project title<input name="title" required maxlength="160"></label>
-      <label>Script language<input name="language" value="hi-Latn" required></label>
-      <label>Target duration in seconds (optional)<input name="target_duration_seconds" type="number" min="1"></label>
-      <button type="submit">Create project</button>
-    </form><h2>Your projects</h2><ul>{cards or "<li>No projects yet.</li>"}</ul></main></body></html>"""
+      <label>Project ka naam<input name="title" required maxlength="160"></label>
+      <label>Script ki bhasha<input name="language" value="hi-Latn" required></label>
+      <label>Video ki target length (seconds, optional)<input name="target_duration_seconds" type="number" min="1"></label>
+      <button type="submit">Project banayein</button>
+    </form><h2>Aapke projects</h2><ul>{cards or "<li>No projects yet.</li>"}</ul></main></body></html>"""
 
 
 @app.post("/projects")
@@ -553,17 +553,17 @@ def project_page(project_id: str) -> str:
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>{html_escape(project["title"])}</title>
     <link rel="stylesheet" href="/static/app.css"></head><body><main>
-    <p><a href="/">← All projects</a></p><h1>{html_escape(project["title"])}</h1>
+    <p><a href="/">← Saare projects</a></p><h1>{html_escape(project["title"])}</h1>
     <p>Language: {html_escape(project["language"])}</p>
-    <h2>Add final script</h2><form method="post" action="/projects/{project_id}/scripts">
-    <label>Paste script<textarea name="text" rows="14" required></textarea></label>
-    <button type="submit">Save original script</button></form>
+    <h2>Final script add karein</h2><form method="post" action="/projects/{project_id}/scripts">
+    <label>Script yahan paste karein<textarea name="text" rows="14" required></textarea></label>
+    <button type="submit">Original script save karein</button></form>
     <form method="post" enctype="multipart/form-data" action="/projects/{project_id}/scripts/upload">
-    <label>Or upload a .txt / .md file<input type="file" name="file" accept=".txt,.md" required></label>
-    <button type="submit">Upload script file</button></form>
-    {"<h2>Run scene analysis</h2><form method='post' action='/projects/" + project_id + "/analyse'><label>Choose script version<select name='script_id'>" + script_options + "</select></label><button type='submit'>Create scene plan</button></form>" if scripts else ""}
-    <h2>Script versions</h2><ul>{"".join(f'<li>Version {s["version_number"]} · SHA-256 {s["content_sha256"][:12]}…</li>' for s in scripts) or "<li>No script saved yet.</li>"}</ul>
-    <h2>Analyses</h2><ul>{analysis_links or "<li>No analysis yet.</li>"}</ul></main></body></html>"""
+    <label>Ya .txt / .md file upload karein<input type="file" name="file" accept=".txt,.md" required></label>
+    <button type="submit">Script upload karein</button></form>
+    {"<h2>Script ko scenes mein baantein</h2><form method='post' action='/projects/" + project_id + "/analyse'><label>Script version chunein<select name='script_id'>" + script_options + "</select></label><button type='submit'>Scene plan banayein</button></form>" if scripts else ""}
+    <h2>Script ke versions</h2><ul>{"".join(f'<li>Version {s["version_number"]} · SHA-256 {s["content_sha256"][:12]}…</li>' for s in scripts) or "<li>No script saved yet.</li>"}</ul>
+    <h2>Scene plans</h2><ul>{analysis_links or "<li>No analysis yet.</li>"}</ul></main></body></html>"""
 
 
 @app.post("/projects/{project_id}/scripts")
@@ -615,21 +615,21 @@ def analysis_page(project_id: str, analysis_id: str) -> str:
         if result["analysis"]["status"] == "needs_review":
             card += (
                 f'<form method="post" action="/projects/{project_id}/scenes/{scene["id"]}/visual">'
-                f'<label>Visual idea<textarea name="visual_intent" rows="2" required>{html_escape(scene["visual_intent"])}</textarea></label>'
-                f'<button type="submit">Save visual idea</button></form>'
+                f'<label>Scene ka visual idea<textarea name="visual_intent" rows="2" required>{html_escape(scene["visual_intent"])}</textarea></label>'
+                f'<button type="submit">Visual idea save karein</button></form>'
             )
             suggested = suggest_split_at(source_text, scene["source_start"], scene["source_end"])
             if suggested is not None:
                 card += (
                     f'<form method="post" action="/projects/{project_id}/scenes/{scene["id"]}/split">'
-                    f'<label>Split at character position<input type="number" name="split_at" '
+                    f'<label>Split point (suggested)<input type="number" name="split_at" '
                     f'min="{scene["source_start"] + 1}" max="{scene["source_end"] - 1}" value="{suggested}" required></label>'
-                    f'<button type="submit">Split this scene</button></form>'
+                    f'<button type="submit">Scene ko do hisson mein baantein</button></form>'
                 )
             if index < len(result["scenes"]) - 1:
                 card += (
                     f'<form method="post" action="/projects/{project_id}/scenes/{scene["id"]}/combine-next">'
-                    f'<button type="submit">Combine with next scene</button></form>'
+                    f'<button type="submit">Agli scene se jodein</button></form>'
                 )
         else:
             card += f'<p>{html_escape(scene["visual_intent"])}</p>'
@@ -637,11 +637,11 @@ def analysis_page(project_id: str, analysis_id: str) -> str:
     scene_cards = "".join(card_parts)
     action = ""
     if result["analysis"]["status"] == "needs_review":
-        action = f'<form method="post" action="/projects/{project_id}/analysis/{analysis_id}/approve"><button type="submit">Approve this scene plan</button></form>'
+        action = f'<form method="post" action="/projects/{project_id}/analysis/{analysis_id}/approve"><button type="submit">Scene plan approve karein</button></form>'
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>Scene plan</title>
     <link rel="stylesheet" href="/static/app.css"></head><body><main>
-    <p><a href="/projects/{project_id}">← Project</a></p><h1>Draft scene plan</h1>
+    <p><a href="/projects/{project_id}">← Project</a></p><h1>Scene plan — review ke liye</h1>
     <p>Status: {html_escape(result["analysis"]["status"])}</p>
     <p>Paragraph-based draft. Narration excerpts are copied directly from the saved script. Durations are estimates, not measured audio timing.</p>
     {scene_cards}{action}</main></body></html>"""
