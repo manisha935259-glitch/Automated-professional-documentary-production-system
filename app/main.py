@@ -69,7 +69,8 @@ def init_db() -> None:
                 status TEXT NOT NULL,
                 warnings_json TEXT NOT NULL DEFAULT '[]',
                 created_at TEXT NOT NULL,
-                approved_at TEXT
+                approved_at TEXT,
+                timing_rate_wpm INTEGER NOT NULL DEFAULT 150
             );
             CREATE TABLE IF NOT EXISTS scenes (
                 id TEXT PRIMARY KEY,
@@ -89,6 +90,8 @@ def init_db() -> None:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(analyses)")}
         if "approved_at" not in columns:
             conn.execute("ALTER TABLE analyses ADD COLUMN approved_at TEXT")
+        if "timing_rate_wpm" not in columns:
+            conn.execute("ALTER TABLE analyses ADD COLUMN timing_rate_wpm INTEGER NOT NULL DEFAULT 150")
 
 
 @app.on_event("startup")
@@ -226,8 +229,8 @@ def run_analysis(project_id: str, script_id: str) -> dict[str, Any]:
     analysis_id = str(uuid.uuid4())
     with connect_db() as conn:
         conn.execute(
-            "INSERT INTO analyses (id, project_id, script_id, status, created_at) VALUES (?, ?, ?, ?, ?)",
-            (analysis_id, project_id, script_id, "needs_review", now_iso()),
+            "INSERT INTO analyses (id, project_id, script_id, status, created_at, timing_rate_wpm) VALUES (?, ?, ?, ?, ?, ?)",
+            (analysis_id, project_id, script_id, "needs_review", now_iso(), ESTIMATED_WORDS_PER_MINUTE),
         )
         for order, (start, end) in enumerate(ranges, 1):
             excerpt = source[start:end]
