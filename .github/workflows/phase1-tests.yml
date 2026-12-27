@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/phase-1-mvp
+      - feature/scene-planner-contract
   pull_request:
     branches:
       - main
