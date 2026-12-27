@@ -20,6 +20,7 @@ DATA_DIR = Path(os.environ.get("DOCUMENTARY_DATA_DIR", APP_DIR.parent / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "documentary_phase1.sqlite3"
 MAX_SCRIPT_BYTES = int(os.environ.get("MAX_SCRIPT_BYTES", str(2 * 1024 * 1024)))
+ESTIMATED_WORDS_PER_MINUTE = int(os.environ.get("ESTIMATED_WORDS_PER_MINUTE", "150"))
 ALLOWED_SCRIPT_SUFFIXES = {".txt", ".md"}
 
 app = FastAPI(title="Documentary Production System — Phase 1", version="0.2.0")
@@ -229,12 +230,15 @@ def run_analysis(project_id: str, script_id: str) -> dict[str, Any]:
             (analysis_id, project_id, script_id, "needs_review", now_iso()),
         )
         for order, (start, end) in enumerate(ranges, 1):
+            excerpt = source[start:end]
+            word_count = len(excerpt.split())
+            estimated_seconds = round((word_count / max(ESTIMATED_WORDS_PER_MINUTE, 1)) * 60, 1)
             conn.execute(
                 """INSERT INTO scenes
-                (id, analysis_id, order_index, source_start, source_end, narration_excerpt, duration_type, visual_intent)
-                VALUES (?, ?, ?, ?, ?, ?, 'unestimated', ?)""",
+                (id, analysis_id, order_index, source_start, source_end, narration_excerpt, duration_seconds, duration_type, visual_intent)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'estimated', ?)""",
                 (
-                    str(uuid.uuid4()), analysis_id, order, start, end, source[start:end],
+                    str(uuid.uuid4()), analysis_id, order, start, end, excerpt, estimated_seconds,
                     "Paragraph-based scene suggestion; visual treatment needs review",
                 ),
             )
