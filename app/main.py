@@ -527,7 +527,12 @@ def web_create_project(
     title: str = Form(...), language: str = Form("hi-Latn"),
     target_duration_seconds: str = Form(""),
 ) -> RedirectResponse:
-    duration = int(target_duration_seconds) if target_duration_seconds.strip() else None
+    try:
+        duration = int(target_duration_seconds) if target_duration_seconds.strip() else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Target duration seconds mein number hona chahiye.") from exc
+    if duration is not None and duration <= 0:
+        raise HTTPException(status_code=422, detail="Target duration zero se bada hona chahiye.")
     project = create_project(ProjectCreate(
         title=title, language=language, target_duration_seconds=duration,
     ))
