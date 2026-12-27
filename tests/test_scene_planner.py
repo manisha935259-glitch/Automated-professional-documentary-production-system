@@ -1,4 +1,5 @@
 import hashlib
+import re
 
 import pytest
 
@@ -6,7 +7,9 @@ from app.scene_planner import ScenePlanValidationError, validate_scene_plan
 
 
 def make_plan(source: str) -> dict:
-    split = source.index("\n\n") + 2
+    separator = re.search(r"(?:\r?\n)[ \t]*(?:\r?\n)", source)
+    assert separator is not None
+    split = separator.end()
     spans = [(0, split), (split, len(source))]
     return {
         "contract_version": "1.0",
