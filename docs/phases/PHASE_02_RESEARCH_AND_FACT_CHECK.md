@@ -45,9 +45,19 @@ The app/research.py module defines strict version 1.0 models for evidence source
 - Automated extraction and evidence matching are proposals. A human must review high-impact scientific claims and conflicts.
 - Never send narration to an external provider unless the operator has explicitly configured it and reviewed its data-handling terms.
 
+## Manual evidence capture and review API
+
+The project now exposes these endpoints:
+
+- `POST /api/projects/{project_id}/research/{report_id}/sources` — records source title, publisher, URL, source kind, optional publication date and notes. The request must explicitly confirm that the source was opened and inspected; access time is recorded by the server.
+- `POST /api/projects/{project_id}/research/{report_id}/claims/{claim_id}/evidence` — links an inspected source excerpt to a claim as supporting, contradicting, or contextual evidence, with a locator and reviewer note.
+- `PATCH /api/projects/{project_id}/research/{report_id}/claims/{claim_id}/review` — records a review status. The evidence model rejects a supported decision without supporting evidence and a conflicting decision without both sides.
+
+Evidence changes reset the claim to unverified so a reviewer must make a fresh decision. Stale reports cannot be edited, and the saved script fingerprint is rechecked. These endpoints record what an operator says they inspected; they do not independently prove that a URL was opened or that an excerpt is accurate.
+
 ## Next implementation steps
 
 1. Add a source-search adapter with a strict opened-source/provenance boundary.
-2. Add evidence capture and citation export.
-3. Add human review actions for claim status and evidence links.
-4. Add tests for duplicate claims, provider failures, source provenance, and report approval.
+2. Add a usable browser-based evidence capture and claim review interface.
+3. Add citation export and report-level completion/approval rules.
+4. Add provider failure, duplicate-source, and end-to-end workflow tests.
