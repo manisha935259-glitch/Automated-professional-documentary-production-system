@@ -126,7 +126,7 @@ def test_invalid_utf8_upload_is_rejected(client):
     project_id = make_project(client)
     response = client.post(
         f"/api/projects/{project_id}/scripts/upload",
-        files={"file": ("broken.txt", b"\\xff\\xfe", "text/plain")},
+        files={"file": ("broken.txt", b"\xff\xfe", "text/plain")},
     )
     assert response.status_code == 422
 
