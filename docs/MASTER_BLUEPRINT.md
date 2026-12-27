@@ -165,7 +165,20 @@ A simple dashboard showing:
 ### F. Compute and job queue
 Heavy tasks such as 3D rendering, video encoding and visual generation run on a suitable local or cloud computer. The orchestrator queues work and monitors it. An AI API may plan or describe work, but it is not itself the video-rendering machine.
 
-## 4. How independent phases connect
+## 4. Implementation sequence and phase gates
+
+The blueprint is the long-term architecture; implementation is incremental. Keep the central application and shared contracts in this repository. Heavy rendering, external AI, and large media storage may run as separately deployed services, but their code and versioned interfaces can remain in this monorepo.
+
+1. **Phase 1 — Project intake and scene planning:** preserve immutable narration, create and review scene plans, validate exact source offsets, and expose planner status.
+2. **Phase 2 — Research and fact-check:** extract candidate claims, search authoritative sources, capture evidence provenance, and require review for conflicts and unresolved claims.
+3. **Phase 3 — Art direction and asset discovery:** establish channel identity, find candidate footage/models/images, and track rights and attribution before use.
+4. **Phase 4 — Asset preparation and visual engines:** prepare approved media and build maps, charts, motion graphics, compositing, and Blender-based 3D as separate engines.
+5. **Phase 5 — Narration, sound, edit assembly and rendering:** align visuals and sound, assemble timelines, render review copies and masters.
+6. **Phase 6 — Quality control and delivery:** run technical checks, present review reports, and export only after required approvals.
+
+Each phase must have a working, testable output before the next phase is expanded. Do not build every engine simultaneously.
+
+## 5. How independent phases connect
 
 Every engine must publish a small, stable contract:
 
