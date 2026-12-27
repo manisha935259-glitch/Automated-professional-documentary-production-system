@@ -60,6 +60,6 @@ GitHub Actions is configured to run the test suite on branch pushes and pull req
 
 - The offline planner uses transparent keyword heuristics; it is not semantic AI and every suggestion requires human review.
 - An optional OpenAI-compatible provider adapter is implemented, but no API key or model is configured by default.
-- Phase 2 currently contains strict evidence/claim models; automated claim extraction and source search are not connected yet.
+- Phase 2 contains strict evidence/claim models and an offline candidate-claim extractor; source search and evidence verification are not connected yet.
 - Asset search/licensing, 3D, maps, motion graphics, audio production and video rendering belong to later phases.
 - Scene split/combine and full approval audit UI remain future Phase 1 work.
