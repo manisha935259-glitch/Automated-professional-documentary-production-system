@@ -220,6 +220,8 @@ def test_original_hubble_demo_script_runs_through_intake_pipeline(client):
     )
     assert analysis.status_code == 200
     scenes = analysis.json()["scenes"]
-    assert len(scenes) == 5
+    assert len(scenes) > 5  # sentence-level planning, not only paragraph splitting
     assert "".join(scene["narration_excerpt"] for scene in scenes) == demo_text
     assert all(scene["duration_seconds"] > 0 for scene in scenes)
+    assert any(scene["visual_type"] == "3d" for scene in scenes)
+    assert any(scene["visual_type"] == "diagram" for scene in scenes)
