@@ -489,9 +489,15 @@ def analysis_page(project_id: str, analysis_id: str) -> str:
     result = get_analysis(project_id, analysis_id)
     scene_cards = "".join(
         f'<article class="scene"><h3>Scene {s["order_index"]}</h3>'
-        f'<p class="muted">Characters {s["source_start"]}–{s["source_end"]}</p>'
+        f'<p class="muted">Characters {s["source_start"]}–{s["source_end"]} · '
+        f'{s["duration_seconds"] or 0}s estimated</p>'
         f'<pre>{html_escape(s["narration_excerpt"])}</pre>'
-        f'<p>{html_escape(s["visual_intent"])}</p></article>'
+        + (f'<form method="post" action="/projects/{project_id}/scenes/{s["id"]}/visual">'
+           f'<label>Visual idea<textarea name="visual_intent" rows="2" required>{html_escape(s["visual_intent"])}</textarea></label>'
+           f'<button type="submit">Save visual idea</button></form>'
+           if result["analysis"]["status"] == "needs_review" else
+           f'<p>{html_escape(s["visual_intent"])}</p>')
+        + '</article>'
         for s in result["scenes"]
     )
     action = ""
@@ -502,8 +508,24 @@ def analysis_page(project_id: str, analysis_id: str) -> str:
     <link rel="stylesheet" href="/static/app.css"></head><body><main>
     <p><a href="/projects/{project_id}">← Project</a></p><h1>Draft scene plan</h1>
     <p>Status: {html_escape(result["analysis"]["status"])}</p>
-    <p>Paragraph-based draft. Narration excerpts are copied directly from the saved script.</p>
+    <p>Paragraph-based draft. Narration excerpts are copied directly from the saved script. Durations are estimates, not measured audio timing.</p>
     {scene_cards}{action}</main></body></html>"""
+
+
+@app.post("/projects/{project_id}/scenes/{scene_id}/visual")
+def web_update_scene_visual(
+    project_id: str, scene_id: str, visual_intent: str = Form(...)
+) -> RedirectResponse:
+    update_scene(project_id, scene_id, visual_intent)
+    with connect_db() as conn:
+        row = conn.execute(
+            "SELECT analysis_id FROM scenes WHERE id = ?", (scene_id,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Scene nahi mila.")
+    return RedirectResponse(
+        url=f"/projects/{project_id}/analysis/{row['analysis_id']}", status_code=303
+    )
 
 
 @app.post("/projects/{project_id}/analysis/{analysis_id}/approve")
