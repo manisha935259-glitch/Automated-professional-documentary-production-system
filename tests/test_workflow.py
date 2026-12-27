@@ -44,6 +44,8 @@ def test_project_script_analysis_and_approval(client):
     assert result["analysis"]["status"] == "needs_review"
     assert len(result["scenes"]) == 2
     assert "".join(s["narration_excerpt"] for s in result["scenes"]) == script
+    assert all(s["duration_type"] == "estimated" for s in result["scenes"])
+    assert all(s["duration_seconds"] is not None for s in result["scenes"])
 
     approved = client.post(
         f"/api/projects/{project_id}/analysis/{result['analysis']['id']}/approve"
@@ -117,3 +119,35 @@ def test_scene_visual_intent_can_be_edited_without_changing_narration(client):
     assert updated.status_code == 200
     assert updated.json()["narration_excerpt"] == script
     assert updated.json()["visual_intent"] == "Wide establishing shot of a telescope"
+
+
+
+def test_invalid_utf8_upload_is_rejected(client):
+    project_id = make_project(client)
+    response = client.post(
+        f"/api/projects/{project_id}/scripts/upload",
+        files={"file": ("broken.txt", b"\\xff\\xfe", "text/plain")},
+    )
+    assert response.status_code == 422
+
+
+def test_scene_visual_edit_is_blocked_after_approval(client):
+    project_id = make_project(client)
+    saved = client.post(
+        f"/api/projects/{project_id}/scripts",
+        json={"text": "A single paragraph."},
+    ).json()
+    analysis = client.post(
+        f"/api/projects/{project_id}/analysis",
+        data={"script_id": saved["id"]},
+    ).json()
+    analysis_id = analysis["analysis"]["id"]
+    scene_id = analysis["scenes"][0]["id"]
+    assert client.post(
+        f"/api/projects/{project_id}/analysis/{analysis_id}/approve"
+    ).status_code == 200
+    blocked = client.patch(
+        f"/api/projects/{project_id}/scenes/{scene_id}",
+        json={"visual_intent": "This change should be blocked"},
+    )
+    assert blocked.status_code == 409
