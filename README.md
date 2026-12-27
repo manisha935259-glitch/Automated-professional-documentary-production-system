@@ -7,6 +7,7 @@ A staged system for producing professional faceless documentaries from a user-su
 - Master architecture: `docs/MASTER_BLUEPRINT.md`
 - Phase 1 behavior: `docs/phases/PHASE_01_PROJECT_INTAKE_AND_SCRIPT_ANALYSIS.md`
 - Phase 1 technical contract: `docs/phases/PHASE_01_TECHNICAL_DESIGN.md`
+- Simple operator guide: `docs/phases/PHASE_01_USER_GUIDE.md`
 - Active implementation branch: `feature/phase-1-mvp`
 - Pull request: [#1 — Phase 1 intake MVP](https://github.com/manisha935259-glitch/Automated-professional-documentary-production-system/pull/1)
 
