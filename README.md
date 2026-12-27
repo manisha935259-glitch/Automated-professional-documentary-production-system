@@ -19,6 +19,7 @@ A staged system for producing professional faceless documentaries from a user-su
 - Preserve exact script text and create a SHA-256 fingerprint.
 - Keep later script edits as new versions; old versions remain intact.
 - Generate sentence-level scene plans using bilingual keyword-based visual cues.
+- Generate candidate factual claims from scripts and display exact excerpts for human fact-checking (not automatic verification).
 - Optionally use an OpenAI-compatible AI planner when credentials and model are configured.
 - Fall back to offline visual planning if the remote planner is not configured or unavailable.
 - Preserve exact source ranges and all original characters.
@@ -60,6 +61,6 @@ GitHub Actions is configured to run the test suite on branch pushes and pull req
 
 - The offline planner uses transparent keyword heuristics; it is not semantic AI and every suggestion requires human review.
 - An optional OpenAI-compatible provider adapter is implemented, but no API key or model is configured by default.
-- Phase 2 contains strict evidence/claim models and an offline candidate-claim extractor; source search and evidence verification are not connected yet.
+- Phase 2 contains strict evidence/claim models, an offline candidate-claim extractor, a project-page review report, and stale-version protection; source search and evidence verification are not connected yet.
 - Asset search/licensing, 3D, maps, motion graphics, audio production and video rendering belong to later phases.
 - Scene split/combine and full approval audit UI remain future Phase 1 work.
