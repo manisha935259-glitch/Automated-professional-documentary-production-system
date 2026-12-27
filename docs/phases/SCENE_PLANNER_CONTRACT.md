@@ -1,7 +1,7 @@
 # Scene Planner — Technical Contract (Draft)
 
 **Branch:** `feature/scene-planner-contract`  
-**Status:** Contract validator and deterministic offline fallback are integrated with the Phase 1 application. No external AI provider or production renderer is connected.
+**Status:** Contract validator, bilingual offline heuristic planner, and optional OpenAI-compatible provider adapter are integrated. No API key/model is configured by default; no production renderer is connected.
 
 ## 1. Purpose
 
@@ -70,24 +70,25 @@ Define a small provider interface:
 - `provider_id`
 - `provider_version`
 
-The first implementation should include:
+The implementation includes:
 - `heuristic_semantic`: deterministic, offline, bilingual keyword cues, no API key required.
-- `mock_semantic_provider`: test-only fixture that returns known valid/invalid examples.
+- `openai_compatible`: optional chat-completions adapter using structured JSON output.
+- A resilient wrapper that uses the offline planner if the remote request times out, is unavailable, or returns invalid JSON.
 
-A real AI provider is added only after its model, data handling, cost limit, timeout, retry policy, and structured-output capability are explicitly configured. Provider output is untrusted data and must pass all validations.
+Configure the remote adapter only through environment variables: `SCENE_PLANNER_API_KEY`, `SCENE_PLANNER_MODEL`, optional `SCENE_PLANNER_API_BASE_URL`, `SCENE_PLANNER_TIMEOUT_SECONDS`, and `SCENE_PLANNER_MAX_INPUT_CHARS`. `.env.example` documents the names; `.env` is ignored by Git. Never store a key in source code or commit it. The original narration is sent to the configured provider, so review that provider's data-handling terms first. Provider output remains untrusted and must pass all source-range and fingerprint validations.
 
 ## 6. Application integration
 
 The Phase 1 analysis endpoint, `POST /api/projects/{project_id}/analysis`, now uses this contract.
 
 - The application loads the exact saved script and independently recomputes its UTF-8 SHA-256 before planning.
-- The deterministic `heuristic_semantic` provider splits narration into sentence-level scenes and proposes a visual category using explicit English/Hindi cue lists, without network access or an API key.
+- By default, `heuristic_semantic` splits narration into sentence-level scenes and proposes a visual category using explicit English/Hindi cue lists, without network access or an API key. When both remote API key and model are configured, `openai_compatible` is selected. Transport/response failures fall back to the offline planner; invalid structured scene content is rejected by the validator.
 - The application validates the complete proposal against the immutable source before storing any scenes.
 - Planner identity/version, planner status, source fingerprint, visual type, and per-scene review flags are persisted.
 - Heuristic plans carry warning status, remain in `needs_review`, and mark every visual suggestion for human review. Low-confidence scenes receive an additional flag.
 - A saved-script fingerprint mismatch stops planning with HTTP 409.
 
-This is content-aware rule-based planning, not semantic AI scene understanding. A real AI provider remains a separate future configuration.
+The default is content-aware rule-based planning, not semantic AI scene understanding. The optional AI adapter is ready for configuration but remains inactive until the operator supplies a provider key and model.
 
 ## 7. Persistence and review
 
