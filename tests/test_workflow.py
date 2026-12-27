@@ -42,6 +42,7 @@ def test_project_script_analysis_and_approval(client):
     assert analysis.status_code == 200
     result = analysis.json()
     assert result["analysis"]["status"] == "needs_review"
+    assert result["analysis"]["timing_rate_wpm"] == 150
     assert len(result["scenes"]) == 2
     assert "".join(s["narration_excerpt"] for s in result["scenes"]) == script
     assert all(s["duration_type"] == "estimated" for s in result["scenes"])
