@@ -297,8 +297,8 @@ def reorder_scenes(conn: sqlite3.Connection, analysis_id: str) -> None:
 def suggest_split_at(text: str, start: int, end: int) -> int | None:
     excerpt = text[start:end]
     midpoint = len(excerpt) // 2
-    sentence_ends = [match.end() for match in re.finditer(r"[.!?।][ \\t]+", excerpt)]
-    candidates = sentence_ends or [match.end() for match in re.finditer(r"\\s+", excerpt)]
+    sentence_ends = [match.end() for match in re.finditer(r"[.!?।][ \t]+", excerpt)]
+    candidates = sentence_ends or [match.end() for match in re.finditer(r"\s+", excerpt)]
     valid = [point for point in candidates if 0 < point < len(excerpt)]
     return start + min(valid, key=lambda point: abs(point - midpoint)) if valid else None
 
