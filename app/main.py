@@ -525,10 +525,11 @@ def home() -> str:
 @app.post("/projects")
 def web_create_project(
     title: str = Form(...), language: str = Form("hi-Latn"),
-    target_duration_seconds: int | None = Form(None),
+    target_duration_seconds: str = Form(""),
 ) -> RedirectResponse:
+    duration = int(target_duration_seconds) if target_duration_seconds.strip() else None
     project = create_project(ProjectCreate(
-        title=title, language=language, target_duration_seconds=target_duration_seconds,
+        title=title, language=language, target_duration_seconds=duration,
     ))
     return RedirectResponse(url=f"/projects/{project['id']}", status_code=303)
 
