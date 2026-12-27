@@ -160,6 +160,29 @@ class ResearchRequest(BaseModel):
     script_id: str = Field(min_length=1, max_length=120)
 
 
+class ResearchSourceCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+    publisher: str = Field(min_length=1, max_length=250)
+    url: str = Field(min_length=8, max_length=2048)
+    source_kind: str = Field(default="institutional", pattern="^(primary|institutional|academic|dataset|secondary|other)$")
+    publication_date: datetime | None = None
+    notes: str = Field(default="", max_length=2000)
+    inspected: bool
+
+
+class ResearchEvidenceCreate(BaseModel):
+    source_id: str = Field(min_length=1, max_length=120)
+    relation: str = Field(pattern="^(supports|contradicts|contextualizes)$")
+    evidence_excerpt: str = Field(min_length=1, max_length=2000)
+    locator: str = Field(default="", max_length=500)
+    reviewer_note: str = Field(default="", max_length=2000)
+    inspected: bool
+
+
+class ResearchClaimReview(BaseModel):
+    status: str = Field(pattern="^(unverified|supported|conflicting|unsupported|needs_human_review)$")
+
+
 def create_project(data: ProjectCreate) -> dict[str, Any]:
     title, language = data.title.strip(), data.language.strip()
     if not title or not language:
@@ -392,6 +415,94 @@ def get_research_report(project_id: str, report_id: str) -> dict[str, Any]:
     return result
 
 
+
+
+def save_research_report(project_id: str, report_id: str, report: ResearchReport) -> dict[str, Any]:
+    with connect_db() as conn:
+        row = conn.execute(
+            "SELECT script_id, script_sha256, status FROM research_reports WHERE id = ? AND project_id = ?",
+            (report_id, project_id),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Research report nahi mila.")
+        if row["status"] == "stale":
+            raise HTTPException(status_code=409, detail="Purani script ka research report edit nahi ho sakta.")
+        script = conn.execute(
+            "SELECT original_text, content_sha256 FROM scripts WHERE id = ? AND project_id = ?",
+            (row["script_id"], project_id),
+        ).fetchone()
+        if script is None or script["content_sha256"] != row["script_sha256"]:
+            raise HTTPException(status_code=409, detail="Script fingerprint badal gaya; research edit rok diya.")
+        try:
+            validate_claims_against_script(report, script["original_text"])
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        conn.execute(
+            "UPDATE research_reports SET status = ?, report_json = ? WHERE id = ?",
+            (report.status, json.dumps(report.model_dump(mode="json"), ensure_ascii=False), report_id),
+        )
+    return get_research_report(project_id, report_id)
+
+
+def add_research_source(project_id: str, report_id: str, data: ResearchSourceCreate) -> dict[str, Any]:
+    if not data.inspected:
+        raise HTTPException(status_code=422, detail="Source ko khud open karke inspect karna zaroori hai.")
+    current = get_research_report(project_id, report_id)
+    report = ResearchReport.model_validate(current["report"])
+    source_id = "src_" + uuid.uuid4().hex
+    payload = report.model_dump(mode="python")
+    payload["sources"].append({
+        "source_id": source_id, "title": data.title, "publisher": data.publisher,
+        "url": data.url, "accessed_at": now_iso(), "source_kind": data.source_kind,
+        "publication_date": data.publication_date, "notes": data.notes,
+    })
+    try:
+        updated = ResearchReport.model_validate(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Source validation failed: {exc}") from exc
+    save_research_report(project_id, report_id, updated)
+    return {"source_id": source_id, **get_research_report(project_id, report_id)}
+
+
+def add_claim_evidence(project_id: str, report_id: str, claim_id: str, data: ResearchEvidenceCreate) -> dict[str, Any]:
+    if not data.inspected:
+        raise HTTPException(status_code=422, detail="Evidence tabhi add karein jab source kholkar excerpt check kiya ho.")
+    current = get_research_report(project_id, report_id)
+    payload = current["report"]
+    claim = next((item for item in payload["claims"] if item["claim_id"] == claim_id), None)
+    if claim is None:
+        raise HTTPException(status_code=404, detail="Claim nahi mila.")
+    if not any(item["source_id"] == data.source_id for item in payload["sources"]):
+        raise HTTPException(status_code=422, detail="Source ID is report mein nahi hai.")
+    claim["evidence"].append({
+        "source_id": data.source_id, "relation": data.relation,
+        "evidence_excerpt": data.evidence_excerpt, "locator": data.locator,
+        "reviewer_note": data.reviewer_note,
+    })
+    claim["status"] = "unverified"
+    payload["status"] = "needs_review"
+    try:
+        report = ResearchReport.model_validate(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Evidence validation failed: {exc}") from exc
+    return save_research_report(project_id, report_id, report)
+
+
+def review_research_claim(project_id: str, report_id: str, claim_id: str, data: ResearchClaimReview) -> dict[str, Any]:
+    current = get_research_report(project_id, report_id)
+    payload = current["report"]
+    claim = next((item for item in payload["claims"] if item["claim_id"] == claim_id), None)
+    if claim is None:
+        raise HTTPException(status_code=404, detail="Claim nahi mila.")
+    claim["status"] = data.status
+    payload["status"] = "needs_review" if data.status != "unverified" else "in_progress"
+    try:
+        report = ResearchReport.model_validate(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Review decision invalid: {exc}") from exc
+    return save_research_report(project_id, report_id, report)
+
+
 def update_scene(project_id: str, scene_id: str, visual_intent: str) -> dict[str, Any]:
     if not visual_intent.strip():
         raise HTTPException(status_code=422, detail="Scene ka visual idea khaali nahi ho sakta.")
@@ -606,6 +717,21 @@ def api_research(project_id: str, data: ResearchRequest) -> dict[str, Any]:
 @app.get("/api/projects/{project_id}/research/{report_id}")
 def api_get_research(project_id: str, report_id: str) -> dict[str, Any]:
     return get_research_report(project_id, report_id)
+
+
+@app.post("/api/projects/{project_id}/research/{report_id}/sources")
+def api_add_research_source(project_id: str, report_id: str, data: ResearchSourceCreate) -> dict[str, Any]:
+    return add_research_source(project_id, report_id, data)
+
+
+@app.post("/api/projects/{project_id}/research/{report_id}/claims/{claim_id}/evidence")
+def api_add_claim_evidence(project_id: str, report_id: str, claim_id: str, data: ResearchEvidenceCreate) -> dict[str, Any]:
+    return add_claim_evidence(project_id, report_id, claim_id, data)
+
+
+@app.patch("/api/projects/{project_id}/research/{report_id}/claims/{claim_id}/review")
+def api_review_research_claim(project_id: str, report_id: str, claim_id: str, data: ResearchClaimReview) -> dict[str, Any]:
+    return review_research_claim(project_id, report_id, claim_id, data)
 
 
 @app.get("/api/projects/{project_id}/analysis/{analysis_id}")
