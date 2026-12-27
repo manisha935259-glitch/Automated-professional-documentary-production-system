@@ -1,7 +1,7 @@
 # Scene Planner — Technical Contract (Draft)
 
 **Branch:** `feature/scene-planner-contract`  
-**Status:** Design contract; not yet connected to an AI provider or production renderer.
+**Status:** Contract validator and deterministic offline fallback are integrated with the Phase 1 application. No external AI provider or production renderer is connected.
 
 ## 1. Purpose
 
@@ -76,7 +76,20 @@ The first implementation should include:
 
 A real AI provider is added only after its model, data handling, cost limit, timeout, retry policy, and structured-output capability are explicitly configured. Provider output is untrusted data and must pass all validations.
 
-## 6. Persistence and review
+## 6. Application integration
+
+The Phase 1 analysis endpoint, `POST /api/projects/{project_id}/analysis`, now uses this contract.
+
+- The application loads the exact saved script and independently recomputes its UTF-8 SHA-256 before planning.
+- The deterministic `paragraph_fallback` provider creates a contract-shaped proposal without network access or an API key.
+- The application validates the complete proposal against the immutable source before storing any scenes.
+- Planner identity/version, planner status, source fingerprint, visual type, and per-scene review flags are persisted.
+- Fallback plans carry warning status, remain in `needs_review`, and mark visual direction as requiring human review.
+- A saved-script fingerprint mismatch stops planning with HTTP 409.
+
+This is an integration milestone, not semantic AI scene understanding. A real provider remains a separate future configuration.
+
+## 7. Persistence and review
 
 - Store the exact request fingerprint, provider identity/version, response status, warnings, and validation result.
 - Keep the original script immutable.
@@ -85,7 +98,7 @@ A real AI provider is added only after its model, data handling, cost limit, tim
 - AI-generated visual ideas remain proposals until a human approves the plan.
 - Never automatically start paid asset downloads, 3D rendering, or video rendering from an unapproved plan.
 
-## 7. Failure behavior
+## 8. Failure behavior
 
 Use explicit error codes:
 
@@ -99,7 +112,7 @@ Use explicit error codes:
 
 Each error must include a plain-language explanation and whether the paragraph fallback is available. Do not mark a failed plan as approved.
 
-## 8. Acceptance tests before integration
+## 9. Acceptance tests
 
 - Valid scene ranges preserve every source character exactly.
 - Devanagari, Roman Hinglish, emoji, CRLF, and punctuation survive unchanged.
@@ -111,6 +124,6 @@ Each error must include a plain-language explanation and whether the paragraph f
 - Fallback output remains deterministic for identical input.
 - No provider can modify the stored script version.
 
-## 9. Explicit non-goals
+## 10. Explicit non-goals
 
 This contract does not perform factual research, verify scientific claims, discover/download assets, generate 3D, create maps, or render video. Those remain separate engines with their own contracts.
