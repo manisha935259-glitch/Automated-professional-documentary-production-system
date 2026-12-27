@@ -17,6 +17,8 @@ from pydantic import BaseModel, Field
 
 from app.scene_planner import validate_scene_plan
 from app.planner_provider import build_scene_planner_provider
+from app.claim_extractor import HeuristicClaimExtractor
+from app.research import ResearchReport, validate_claims_against_script
 
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("DOCUMENTARY_DATA_DIR", APP_DIR.parent / "data"))
@@ -93,6 +95,15 @@ def init_db() -> None:
                 review_flags_json TEXT NOT NULL DEFAULT '[]',
                 UNIQUE(analysis_id, order_index)
             );
+            CREATE TABLE IF NOT EXISTS research_reports (
+                id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                script_id TEXT NOT NULL REFERENCES scripts(id),
+                status TEXT NOT NULL,
+                report_json TEXT NOT NULL,
+                script_sha256 TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
             """
         )
         # Lightweight forward migration for databases created by earlier prototype commits.
@@ -145,6 +156,10 @@ class SceneSplit(BaseModel):
     split_at: int = Field(ge=0)
 
 
+class ResearchRequest(BaseModel):
+    script_id: str = Field(min_length=1, max_length=120)
+
+
 def create_project(data: ProjectCreate) -> dict[str, Any]:
     title, language = data.title.strip(), data.language.strip()
     if not title or not language:
@@ -192,6 +207,10 @@ def save_script(project_id: str, text: str, source_kind: str, parent_script_id: 
         # A new script version invalidates approvals and analyses tied to older versions.
         conn.execute(
             "UPDATE analyses SET status = 'stale' WHERE project_id = ? AND status != 'stale'",
+            (project_id,),
+        )
+        conn.execute(
+            "UPDATE research_reports SET status = 'stale' WHERE project_id = ? AND status != 'stale'",
             (project_id,),
         )
     return {
@@ -318,6 +337,59 @@ def get_analysis(project_id: str, analysis_id: str) -> dict[str, Any]:
             "SELECT * FROM scenes WHERE analysis_id = ? ORDER BY order_index", (analysis_id,)
         ).fetchall()
     return {"analysis": dict(analysis), "scenes": [dict(row) for row in scenes]}
+
+
+def run_research(project_id: str, script_id: str) -> dict[str, Any]:
+    get_project(project_id)
+    with connect_db() as conn:
+        script = conn.execute(
+            "SELECT * FROM scripts WHERE id = ? AND project_id = ?", (script_id, project_id)
+        ).fetchone()
+    if script is None:
+        raise HTTPException(status_code=404, detail="Script version nahi mila.")
+
+    source = script["original_text"]
+    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    if digest != script["content_sha256"]:
+        raise HTTPException(status_code=409, detail="Saved script fingerprint mismatch; research stopped.")
+
+    proposal = HeuristicClaimExtractor().extract({
+        "project_id": project_id,
+        "script_id": script_id,
+        "source_text": source,
+    })
+    try:
+        report = ResearchReport.model_validate(proposal)
+        validate_claims_against_script(report, source)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Research report validation failed: {exc}") from exc
+
+    report_id = str(uuid.uuid4())
+    payload = report.model_dump(mode="json")
+    with connect_db() as conn:
+        conn.execute(
+            """INSERT INTO research_reports
+            (id, project_id, script_id, status, report_json, script_sha256, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                report_id, project_id, script_id, report.status,
+                json.dumps(payload, ensure_ascii=False), digest, now_iso(),
+            ),
+        )
+    return get_research_report(project_id, report_id)
+
+
+def get_research_report(project_id: str, report_id: str) -> dict[str, Any]:
+    with connect_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM research_reports WHERE id = ? AND project_id = ?",
+            (report_id, project_id),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Research report nahi mila.")
+    result = dict(row)
+    result["report"] = json.loads(result.pop("report_json"))
+    return result
 
 
 def update_scene(project_id: str, scene_id: str, visual_intent: str) -> dict[str, Any]:
@@ -526,6 +598,15 @@ def api_create_script_version(project_id: str, script_id: str, data: ScriptVersi
 def api_analyse(project_id: str, script_id: str = Form(...)) -> dict[str, Any]:
     return run_analysis(project_id, script_id)
 
+@app.post("/api/projects/{project_id}/research")
+def api_research(project_id: str, data: ResearchRequest) -> dict[str, Any]:
+    return run_research(project_id, data.script_id)
+
+
+@app.get("/api/projects/{project_id}/research/{report_id}")
+def api_get_research(project_id: str, report_id: str) -> dict[str, Any]:
+    return get_research_report(project_id, report_id)
+
 
 @app.get("/api/projects/{project_id}/analysis/{analysis_id}")
 def api_get_analysis(project_id: str, analysis_id: str) -> dict[str, Any]:
@@ -604,12 +685,19 @@ def project_page(project_id: str) -> str:
         analyses = conn.execute(
             "SELECT * FROM analyses WHERE project_id = ? ORDER BY created_at DESC", (project_id,)
         ).fetchall()
+        research_reports = conn.execute(
+            "SELECT * FROM research_reports WHERE project_id = ? ORDER BY created_at DESC", (project_id,)
+        ).fetchall()
     script_options = "".join(
         f'<option value="{s["id"]}">Version {s["version_number"]}</option>' for s in scripts
     )
     analysis_links = "".join(
         f'<li><a href="/projects/{project_id}/analysis/{a["id"]}">Analysis — {html_escape(a["status"])}</a></li>'
         for a in analyses
+    )
+    research_links = "".join(
+        f'<li><a href="/projects/{project_id}/research/{item["id"]}">Research — {html_escape(item["status"])}</a></li>'
+        for item in research_reports
     )
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>{html_escape(project["title"])}</title>
@@ -623,8 +711,9 @@ def project_page(project_id: str) -> str:
     <label>Ya .txt / .md file upload karein<input type="file" name="file" accept=".txt,.md" required></label>
     <button type="submit">Script upload karein</button></form>
     {"<h2>Script ko scenes mein baantein</h2><form method='post' action='/projects/" + project_id + "/analyse'><label>Script version chunein<select name='script_id'>" + script_options + "</select></label><button type='submit'>Scene plan banayein</button></form>" if scripts else ""}
+    {"<h2>Research candidates dhoondein</h2><form method='post' action='/projects/" + project_id + "/research'><label>Script version chunein<select name='script_id'>" + script_options + "</select></label><button type='submit'>Fact-check candidates banayein</button></form><p class='muted'>Ye sirf likely factual claims chunta hai; facts verify nahi karta.</p>" if scripts else ""}
     <h2>Script ke versions</h2><ul>{"".join(f'<li>Version {s["version_number"]} · SHA-256 {s["content_sha256"][:12]}…</li>' for s in scripts) or "<li>No script saved yet.</li>"}</ul>
-    <h2>Scene plans</h2><ul>{analysis_links or "<li>No analysis yet.</li>"}</ul></main></body></html>"""
+    <h2>Scene plans</h2><ul>{analysis_links or "<li>No analysis yet.</li>"}</ul><h2>Research reports</h2><ul>{research_links or "<li>No research yet.</li>"}</ul></main></body></html>"""
 
 
 @app.post("/projects/{project_id}/scripts")
@@ -653,6 +742,34 @@ async def web_upload_script(project_id: str, file: UploadFile = File(...)) -> Re
 def web_analyse(project_id: str, script_id: str = Form(...)) -> RedirectResponse:
     result = run_analysis(project_id, script_id)
     return RedirectResponse(url=f"/projects/{project_id}/analysis/{result['analysis']['id']}", status_code=303)
+
+
+@app.post("/projects/{project_id}/research")
+def web_research(project_id: str, script_id: str = Form(...)) -> RedirectResponse:
+    result = run_research(project_id, script_id)
+    return RedirectResponse(url=f"/projects/{project_id}/research/{result['id']}", status_code=303)
+
+
+@app.get("/projects/{project_id}/research/{report_id}", response_class=HTMLResponse)
+def research_page(project_id: str, report_id: str) -> str:
+    result = get_research_report(project_id, report_id)
+    report = result["report"]
+    claim_cards = []
+    for claim in report["claims"]:
+        flags = ", ".join(html_escape(flag) for flag in claim["review_flags"])
+        claim_cards.append(
+            f'<article class="scene"><h3>{html_escape(claim["claim_type"].title())} candidate · {html_escape(claim["status"])}</h3>'
+            f'<p class="muted">Characters {claim["source_start"]}–{claim["source_end"]}</p>'
+            f'<pre>{html_escape(claim["exact_text"])}</pre><p class="muted">{flags}</p></article>'
+        )
+    cards = "".join(claim_cards) or "<p>Koi candidate claim detect nahi hua. Iska matlab ye nahi ki script mein facts nahi hain; manual review karein.</p>"
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1"><title>Research candidates</title>
+    <link rel="stylesheet" href="/static/app.css"></head><body><main>
+    <p><a href="/projects/{project_id}">← Project</a></p><h1>Fact-check candidates</h1>
+    <p>Status: {html_escape(result["status"])} · Extractor: {html_escape(report["researcher_id"])}</p>
+    <p>Important: Ye automated keyword-based candidates hain, verified facts nahi. Har claim ko authoritative sources se check karna hoga. Abhi koi web research nahi hui.</p>
+    {cards}</main></body></html>"""
 
 
 @app.get("/projects/{project_id}/analysis/{analysis_id}", response_class=HTMLResponse)
