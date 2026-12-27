@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-BOUNDARY = re.compile(r"(?<=[.!?।])(?:[\"'”’)]*)[ \t]+")
+BOUNDARY = re.compile(r"(?<=[.!?।])(?:[\"'”’)]*)\s+")
 CUE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("map", (
         "map", "location", "country", "city", "region", "orbit", "earth", "planet",
