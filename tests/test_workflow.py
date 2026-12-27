@@ -225,3 +225,27 @@ def test_original_hubble_demo_script_runs_through_intake_pipeline(client):
     assert all(scene["duration_seconds"] > 0 for scene in scenes)
     assert any(scene["visual_type"] == "3d" for scene in scenes)
     assert any(scene["visual_type"] == "diagram" for scene in scenes)
+
+
+def test_scene_plan_page_shows_visual_review_metadata_and_escapes_script_html(client):
+    project_id = make_project(client)
+    script = "Hubble telescope mirror. <script>alert('x')</script>"
+    saved = client.post(
+        f"/api/projects/{project_id}/scripts",
+        json={"text": script},
+    ).json()
+    analysis = client.post(
+        f"/api/projects/{project_id}/analysis",
+        data={"script_id": saved["id"]},
+    ).json()
+
+    page = client.get(
+        f"/projects/{project_id}/analysis/{analysis['analysis']['id']}"
+    )
+
+    assert page.status_code == 200
+    assert "Visual type:" in page.text
+    assert "Review flags:" in page.text
+    assert "heuristic_semantic" in page.text
+    assert "<script>alert('x')</script>" not in page.text
+    assert "&lt;script&gt;" in page.text
