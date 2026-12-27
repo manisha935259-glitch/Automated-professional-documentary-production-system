@@ -126,7 +126,7 @@ def get_project(project_id: str) -> dict[str, Any]:
 
 def save_script(project_id: str, text: str, source_kind: str) -> dict[str, Any]:
     get_project(project_id)
-    if not text:
+    if not text.strip():
         raise HTTPException(status_code=422, detail="Script khaali hai.")
     encoded = text.encode("utf-8")
     if len(encoded) > MAX_SCRIPT_BYTES:
