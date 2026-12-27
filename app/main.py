@@ -444,6 +444,9 @@ def project_page(project_id: str) -> str:
     <h2>Add final script</h2><form method="post" action="/projects/{project_id}/scripts">
     <label>Paste script<textarea name="text" rows="14" required></textarea></label>
     <button type="submit">Save original script</button></form>
+    <form method="post" enctype="multipart/form-data" action="/projects/{project_id}/scripts/upload">
+    <label>Or upload a .txt / .md file<input type="file" name="file" accept=".txt,.md" required></label>
+    <button type="submit">Upload script file</button></form>
     {"<h2>Run scene analysis</h2><form method='post' action='/projects/" + project_id + "/analyse'><label>Choose script version<select name='script_id'>" + script_options + "</select></label><button type='submit'>Create scene plan</button></form>" if scripts else ""}
     <h2>Script versions</h2><ul>{"".join(f'<li>Version {s["version_number"]} · SHA-256 {s["content_sha256"][:12]}…</li>' for s in scripts) or "<li>No script saved yet.</li>"}</ul>
     <h2>Analyses</h2><ul>{analysis_links or "<li>No analysis yet.</li>"}</ul></main></body></html>"""
@@ -452,6 +455,22 @@ def project_page(project_id: str) -> str:
 @app.post("/projects/{project_id}/scripts")
 def web_add_script(project_id: str, text: str = Form(...)) -> RedirectResponse:
     save_script(project_id, text, "pasted_text")
+    return RedirectResponse(url=f"/projects/{project_id}", status_code=303)
+
+
+@app.post("/projects/{project_id}/scripts/upload")
+async def web_upload_script(project_id: str, file: UploadFile = File(...)) -> RedirectResponse:
+    filename = Path(file.filename or "").name
+    if Path(filename).suffix.lower() not in ALLOWED_SCRIPT_SUFFIXES:
+        raise HTTPException(status_code=415, detail="Abhi sirf .txt aur .md script files supported hain.")
+    raw = await file.read(MAX_SCRIPT_BYTES + 1)
+    if len(raw) > MAX_SCRIPT_BYTES:
+        raise HTTPException(status_code=413, detail="Script configured size limit se badi hai.")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail="File UTF-8 text format mein nahi hai.") from exc
+    save_script(project_id, text, f"upload:{Path(filename).suffix.lower()}")
     return RedirectResponse(url=f"/projects/{project_id}", status_code=303)
 
 
