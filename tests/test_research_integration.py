@@ -105,4 +105,4 @@ def test_project_page_shows_research_action_and_report_link(client):
     assert "Fact-check candidates banayein" in page.text
     assert "Research — needs_review" in page.text
     assert report_page.status_code == 200
-    assert "not verified facts" in report_page.text
+    assert "verified facts nahi" in report_page.text
