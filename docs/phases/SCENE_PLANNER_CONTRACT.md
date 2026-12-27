@@ -7,7 +7,7 @@
 
 Convert an approved, immutable script version into an editable scene plan. The planner may classify visual needs and propose shot boundaries, but it must never rewrite, paraphrase, translate, reorder, or delete narration.
 
-The current Phase 1 paragraph splitter remains the safe fallback. A semantic planner is an optional provider behind this contract.
+The current offline `heuristic_semantic` provider splits at sentence boundaries and uses transparent bilingual keyword cues to propose visual categories. It is not an AI model; uncertain classifications are flagged for human review.
 
 ## 2. Inputs
 
@@ -71,7 +71,7 @@ Define a small provider interface:
 - `provider_version`
 
 The first implementation should include:
-- `paragraph_fallback`: deterministic, offline, no API key required.
+- `heuristic_semantic`: deterministic, offline, bilingual keyword cues, no API key required.
 - `mock_semantic_provider`: test-only fixture that returns known valid/invalid examples.
 
 A real AI provider is added only after its model, data handling, cost limit, timeout, retry policy, and structured-output capability are explicitly configured. Provider output is untrusted data and must pass all validations.
@@ -81,13 +81,13 @@ A real AI provider is added only after its model, data handling, cost limit, tim
 The Phase 1 analysis endpoint, `POST /api/projects/{project_id}/analysis`, now uses this contract.
 
 - The application loads the exact saved script and independently recomputes its UTF-8 SHA-256 before planning.
-- The deterministic `paragraph_fallback` provider creates a contract-shaped proposal without network access or an API key.
+- The deterministic `heuristic_semantic` provider splits narration into sentence-level scenes and proposes a visual category using explicit English/Hindi cue lists, without network access or an API key.
 - The application validates the complete proposal against the immutable source before storing any scenes.
 - Planner identity/version, planner status, source fingerprint, visual type, and per-scene review flags are persisted.
-- Fallback plans carry warning status, remain in `needs_review`, and mark visual direction as requiring human review.
+- Heuristic plans carry warning status, remain in `needs_review`, and mark every visual suggestion for human review. Low-confidence scenes receive an additional flag.
 - A saved-script fingerprint mismatch stops planning with HTTP 409.
 
-This is an integration milestone, not semantic AI scene understanding. A real provider remains a separate future configuration.
+This is content-aware rule-based planning, not semantic AI scene understanding. A real AI provider remains a separate future configuration.
 
 ## 7. Persistence and review
 
