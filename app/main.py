@@ -119,6 +119,10 @@ class SceneUpdate(BaseModel):
     visual_intent: str = Field(min_length=1, max_length=500)
 
 
+class SceneSplit(BaseModel):
+    split_at: int = Field(ge=0)
+
+
 def create_project(data: ProjectCreate) -> dict[str, Any]:
     title, language = data.title.strip(), data.language.strip()
     if not title or not language:
@@ -280,6 +284,90 @@ def update_scene(project_id: str, scene_id: str, visual_intent: str) -> dict[str
     return dict(updated)
 
 
+def reorder_scenes(conn: sqlite3.Connection, analysis_id: str) -> None:
+    rows = conn.execute(
+        "SELECT id FROM scenes WHERE analysis_id = ? ORDER BY order_index", (analysis_id,)
+    ).fetchall()
+    for row in rows:
+        conn.execute("UPDATE scenes SET order_index = order_index + 200000 WHERE id = ?", (row["id"],))
+    for order, row in enumerate(rows, 1):
+        conn.execute("UPDATE scenes SET order_index = ? WHERE id = ?", (order, row["id"]))
+
+
+def split_scene(project_id: str, scene_id: str, split_at: int) -> dict[str, Any]:
+    with connect_db() as conn:
+        row = conn.execute(
+            """SELECT s.*, a.id AS parent_analysis_id, a.status AS analysis_status,
+            a.script_id FROM scenes s JOIN analyses a ON a.id = s.analysis_id
+            WHERE s.id = ? AND a.project_id = ?""",
+            (scene_id, project_id),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Scene nahi mila.")
+        if row["analysis_status"] in {"approved", "stale"}:
+            raise HTTPException(status_code=409, detail="Approved ya stale plan split nahi ho sakta.")
+        script = conn.execute("SELECT original_text FROM scripts WHERE id = ?", (row["script_id"],)).fetchone()
+        source = script["original_text"]
+        if split_at <= row["source_start"] or split_at >= row["source_end"]:
+            raise HTTPException(status_code=422, detail="Split point scene ke beech mein hona chahiye.")
+        if not (source[split_at - 1].isspace() or source[split_at].isspace()):
+            raise HTTPException(status_code=422, detail="Split point do words ke beech mein hona chahiye.")
+        left_text, right_text = source[row["source_start"]:split_at], source[split_at:row["source_end"]]
+        if not left_text.strip() or not right_text.strip():
+            raise HTTPException(status_code=422, detail="Dono naye scenes mein narration honi chahiye.")
+        analysis_id = row["parent_analysis_id"]
+        conn.execute("UPDATE scenes SET order_index = order_index + 100000 WHERE analysis_id = ?", (analysis_id,))
+        conn.execute("DELETE FROM scenes WHERE id = ?", (scene_id,))
+        for order, (start, end, excerpt) in enumerate(
+            ((row["source_start"], split_at, left_text), (split_at, row["source_end"], right_text)),
+            start=int(row["order_index"]),
+        ):
+            seconds = round((len(excerpt.split()) / max(ESTIMATED_WORDS_PER_MINUTE, 1)) * 60, 1)
+            conn.execute(
+                """INSERT INTO scenes
+                (id, analysis_id, order_index, source_start, source_end, narration_excerpt,
+                 duration_seconds, duration_type, visual_intent)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'estimated', ?)""",
+                (str(uuid.uuid4()), analysis_id, order, start, end, excerpt, seconds, row["visual_intent"]),
+            )
+        reorder_scenes(conn, analysis_id)
+    return get_analysis(project_id, analysis_id)
+
+
+def combine_scene_with_next(project_id: str, scene_id: str) -> dict[str, Any]:
+    with connect_db() as conn:
+        row = conn.execute(
+            """SELECT s.*, a.id AS parent_analysis_id, a.status AS analysis_status,
+            a.script_id FROM scenes s JOIN analyses a ON a.id = s.analysis_id
+            WHERE s.id = ? AND a.project_id = ?""",
+            (scene_id, project_id),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Scene nahi mila.")
+        if row["analysis_status"] in {"approved", "stale"}:
+            raise HTTPException(status_code=409, detail="Approved ya stale plan combine nahi ho sakta.")
+        next_row = conn.execute(
+            "SELECT * FROM scenes WHERE analysis_id = ? AND order_index = ?",
+            (row["parent_analysis_id"], row["order_index"] + 1),
+        ).fetchone()
+        if next_row is None:
+            raise HTTPException(status_code=409, detail="Iske baad combine karne ke liye scene nahi hai.")
+        script = conn.execute("SELECT original_text FROM scripts WHERE id = ?", (row["script_id"],)).fetchone()
+        source = script["original_text"]
+        merged_text = source[row["source_start"]:next_row["source_end"]]
+        seconds = round((len(merged_text.split()) / max(ESTIMATED_WORDS_PER_MINUTE, 1)) * 60, 1)
+        analysis_id = row["parent_analysis_id"]
+        conn.execute("UPDATE scenes SET order_index = order_index + 100000 WHERE analysis_id = ?", (analysis_id,))
+        conn.execute(
+            """UPDATE scenes SET source_end = ?, narration_excerpt = ?, duration_seconds = ?,
+            duration_type = 'estimated' WHERE id = ?""",
+            (next_row["source_end"], merged_text, seconds, scene_id),
+        )
+        conn.execute("DELETE FROM scenes WHERE id = ?", (next_row["id"],))
+        reorder_scenes(conn, analysis_id)
+    return get_analysis(project_id, analysis_id)
+
+
 def approve_analysis(project_id: str, analysis_id: str) -> dict[str, Any]:
     get_project(project_id)
     with connect_db() as conn:
@@ -383,6 +471,16 @@ def api_get_analysis(project_id: str, analysis_id: str) -> dict[str, Any]:
 @app.patch("/api/projects/{project_id}/scenes/{scene_id}")
 def api_update_scene(project_id: str, scene_id: str, data: SceneUpdate) -> dict[str, Any]:
     return update_scene(project_id, scene_id, data.visual_intent)
+
+
+@app.post("/api/projects/{project_id}/scenes/{scene_id}/split")
+def api_split_scene(project_id: str, scene_id: str, data: SceneSplit) -> dict[str, Any]:
+    return split_scene(project_id, scene_id, data.split_at)
+
+
+@app.post("/api/projects/{project_id}/scenes/{scene_id}/combine-next")
+def api_combine_scene(project_id: str, scene_id: str) -> dict[str, Any]:
+    return combine_scene_with_next(project_id, scene_id)
 
 
 @app.post("/api/projects/{project_id}/analysis/{analysis_id}/approve")
