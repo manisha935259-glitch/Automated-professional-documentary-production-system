@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -19,8 +20,9 @@ DATA_DIR = Path(os.environ.get("DOCUMENTARY_DATA_DIR", APP_DIR.parent / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "documentary_phase1.sqlite3"
 MAX_SCRIPT_BYTES = int(os.environ.get("MAX_SCRIPT_BYTES", str(2 * 1024 * 1024)))
+ALLOWED_SCRIPT_SUFFIXES = {".txt", ".md"}
 
-app = FastAPI(title="Documentary Production System — Phase 1", version="0.1.0")
+app = FastAPI(title="Documentary Production System — Phase 1", version="0.2.0")
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 
 
@@ -65,7 +67,8 @@ def init_db() -> None:
                 script_id TEXT NOT NULL REFERENCES scripts(id),
                 status TEXT NOT NULL,
                 warnings_json TEXT NOT NULL DEFAULT '[]',
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                approved_at TEXT
             );
             CREATE TABLE IF NOT EXISTS scenes (
                 id TEXT PRIMARY KEY,
@@ -81,6 +84,10 @@ def init_db() -> None:
             );
             """
         )
+        # Lightweight forward migration for databases created by earlier prototype commits.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(analyses)")}
+        if "approved_at" not in columns:
+            conn.execute("ALTER TABLE analyses ADD COLUMN approved_at TEXT")
 
 
 @app.on_event("startup")
@@ -100,9 +107,16 @@ class ScriptCreate(BaseModel):
     source_kind: str = "pasted_text"
 
 
+class ScriptVersionCreate(BaseModel):
+    text: str = Field(min_length=1)
+
+
+class SceneUpdate(BaseModel):
+    visual_intent: str = Field(min_length=1, max_length=500)
+
+
 def create_project(data: ProjectCreate) -> dict[str, Any]:
-    title = data.title.strip()
-    language = data.language.strip()
+    title, language = data.title.strip(), data.language.strip()
     if not title or not language:
         raise HTTPException(status_code=422, detail="Project title aur language zaroori hain.")
     project_id = str(uuid.uuid4())
@@ -131,8 +145,7 @@ def save_script(project_id: str, text: str, source_kind: str) -> dict[str, Any]:
     encoded = text.encode("utf-8")
     if len(encoded) > MAX_SCRIPT_BYTES:
         raise HTTPException(status_code=413, detail="Script configured size limit se badi hai.")
-    script_id = str(uuid.uuid4())
-    digest = hashlib.sha256(encoded).hexdigest()
+    script_id, digest = str(uuid.uuid4()), hashlib.sha256(encoded).hexdigest()
     with connect_db() as conn:
         latest = conn.execute(
             "SELECT version_number, id FROM scripts WHERE project_id = ? ORDER BY version_number DESC LIMIT 1",
@@ -146,64 +159,52 @@ def save_script(project_id: str, text: str, source_kind: str) -> dict[str, Any]:
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (script_id, project_id, version, text, digest, source_kind, now_iso(), parent_id),
         )
+        # A new script version invalidates approvals and analyses tied to older versions.
+        conn.execute(
+            "UPDATE analyses SET status = 'stale' WHERE project_id = ? AND status != 'stale'",
+            (project_id,),
+        )
     return {
-        "id": script_id,
-        "project_id": project_id,
-        "version_number": version,
-        "original_text": text,
-        "content_sha256": digest,
-        "source_kind": source_kind,
+        "id": script_id, "project_id": project_id, "version_number": version,
+        "original_text": text, "content_sha256": digest, "source_kind": source_kind,
     }
 
 
 def paragraph_ranges(text: str) -> list[tuple[int, int]]:
-    """Return paragraph content ranges; separators are attached to the preceding range.
+    """Partition all source characters into ordered paragraph ranges.
 
-    Ranges use Python Unicode code-point offsets, start inclusive/end exclusive.
-    Leading whitespace is included in the first range. All source characters are
-    assigned to exactly one scene range.
+    Offsets are Python Unicode code-point indexes; start is inclusive, end exclusive.
+    Blank-line separators and leading/trailing whitespace are retained in a range.
     """
     if not text:
         return []
-    boundaries = [m.start() for m in re.finditer(r"\n[ \t]*\n+", text)]
+    separators = list(re.finditer(r"\r?\n[ \t]*\r?\n+", text))
     ranges: list[tuple[int, int]] = []
     start = 0
-    for boundary in boundaries:
-        end = boundary
-        # Keep paragraph separators with the paragraph before them.
-        sep = re.match(r"\n[ \t]*\n+", text[boundary:])
-        if sep:
-            end = boundary + sep.end()
-        if text[start:end].strip():
+    for match in separators:
+        end = match.end()
+        segment = text[start:end]
+        if segment.strip():
             ranges.append((start, end))
-        else:
-            # Preserve otherwise-empty leading separators by attaching them forward.
-            if ranges:
-                old_start, _ = ranges[-1]
-                ranges[-1] = (old_start, end)
-            else:
-                start = end
-                continue
-        start = end
+        elif ranges:
+            previous_start, _ = ranges[-1]
+            ranges[-1] = (previous_start, end)
+        # If this is leading whitespace, leave start at zero so it joins
+        # the first real paragraph rather than becoming an empty scene.
+        start = end if ranges else 0
     if start < len(text):
-        if ranges:
-            # Trailing text is a new paragraph unless it is only whitespace.
-            if text[start:].strip():
-                ranges.append((start, len(text)))
-            else:
-                old_start, _ = ranges[-1]
-                ranges[-1] = (old_start, len(text))
-        elif text[start:].strip():
+        if text[start:].strip() or not ranges:
             ranges.append((start, len(text)))
-    if not ranges and text:
-        ranges = [(0, len(text))]
-    # Ensure complete coverage; a conservative single-scene fallback is safer
-    # than losing whitespace or source text due to an unusual paragraph pattern.
+        elif ranges:
+            previous_start, _ = ranges[-1]
+            ranges[-1] = (previous_start, len(text))
+    if not ranges:
+        return [(0, len(text))]
     cursor = 0
-    for a, b in ranges:
-        if a != cursor or b < a:
+    for begin, end in ranges:
+        if begin != cursor or end <= begin:
             return [(0, len(text))]
-        cursor = b
+        cursor = end
     if cursor != len(text):
         return [(0, len(text))]
     return ranges
@@ -217,22 +218,23 @@ def run_analysis(project_id: str, script_id: str) -> dict[str, Any]:
         ).fetchone()
     if script is None:
         raise HTTPException(status_code=404, detail="Script version nahi mila.")
-    text = script["original_text"]
+    source = script["original_text"]
+    ranges = paragraph_ranges(source)
+    if not ranges or "".join(source[a:b] for a, b in ranges) != source:
+        raise HTTPException(status_code=500, detail="Scene ranges original script se match nahi kar rahe.")
     analysis_id = str(uuid.uuid4())
-    ranges = paragraph_ranges(text)
     with connect_db() as conn:
         conn.execute(
             "INSERT INTO analyses (id, project_id, script_id, status, created_at) VALUES (?, ?, ?, ?, ?)",
             (analysis_id, project_id, script_id, "needs_review", now_iso()),
         )
-        for index, (start, end) in enumerate(ranges, start=1):
-            excerpt = text[start:end]
+        for order, (start, end) in enumerate(ranges, 1):
             conn.execute(
                 """INSERT INTO scenes
                 (id, analysis_id, order_index, source_start, source_end, narration_excerpt, duration_type, visual_intent)
                 VALUES (?, ?, ?, ?, ?, ?, 'unestimated', ?)""",
                 (
-                    str(uuid.uuid4()), analysis_id, index, start, end, excerpt,
+                    str(uuid.uuid4()), analysis_id, order, start, end, source[start:end],
                     "Paragraph-based scene suggestion; visual treatment needs review",
                 ),
             )
@@ -252,8 +254,45 @@ def get_analysis(project_id: str, analysis_id: str) -> dict[str, Any]:
     return {"analysis": dict(analysis), "scenes": [dict(row) for row in scenes]}
 
 
+def update_scene(project_id: str, scene_id: str, visual_intent: str) -> dict[str, Any]:
+    if not visual_intent.strip():
+        raise HTTPException(status_code=422, detail="Scene ka visual idea khaali nahi ho sakta.")
+    with connect_db() as conn:
+        row = conn.execute(
+            """SELECT s.id, a.id AS analysis_id, a.status
+            FROM scenes s JOIN analyses a ON a.id = s.analysis_id
+            WHERE s.id = ? AND a.project_id = ?""",
+            (scene_id, project_id),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Scene nahi mila.")
+        if row["status"] in {"approved", "stale"}:
+            raise HTTPException(status_code=409, detail="Approved ya stale plan edit nahi ho sakta. Naya analysis banayein.")
+        conn.execute("UPDATE scenes SET visual_intent = ? WHERE id = ?", (visual_intent.strip(), scene_id))
+        updated = conn.execute("SELECT * FROM scenes WHERE id = ?", (scene_id,)).fetchone()
+    return dict(updated)
+
+
+def approve_analysis(project_id: str, analysis_id: str) -> dict[str, Any]:
+    get_project(project_id)
+    with connect_db() as conn:
+        analysis = conn.execute(
+            "SELECT * FROM analyses WHERE id = ? AND project_id = ?", (analysis_id, project_id)
+        ).fetchone()
+        if analysis is None:
+            raise HTTPException(status_code=404, detail="Analysis nahi mila.")
+        if analysis["status"] == "stale":
+            raise HTTPException(status_code=409, detail="Ye plan purane script version par bana hai. Naya analysis banayein.")
+        conn.execute(
+            "UPDATE analyses SET status = 'approved', approved_at = ? WHERE id = ?",
+            (now_iso(), analysis_id),
+        )
+    return get_analysis(project_id, analysis_id)
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
+    init_db()
     return {"status": "ok", "phase": "phase-1-intake"}
 
 
@@ -265,25 +304,39 @@ def api_create_project(data: ProjectCreate) -> dict[str, Any]:
 @app.get("/api/projects")
 def api_list_projects() -> list[dict[str, Any]]:
     with connect_db() as conn:
-        rows = conn.execute("SELECT * FROM projects ORDER BY created_at DESC").fetchall()
-    return [dict(row) for row in rows]
+        return [dict(row) for row in conn.execute("SELECT * FROM projects ORDER BY created_at DESC")]
 
 
 @app.get("/api/projects/{project_id}")
 def api_get_project(project_id: str) -> dict[str, Any]:
     project = get_project(project_id)
     with connect_db() as conn:
-        scripts = conn.execute(
+        rows = conn.execute(
             "SELECT id, version_number, content_sha256, source_kind, created_at FROM scripts WHERE project_id = ? ORDER BY version_number",
             (project_id,),
         ).fetchall()
-    project["scripts"] = [dict(row) for row in scripts]
+    project["scripts"] = [dict(row) for row in rows]
     return project
 
 
 @app.post("/api/projects/{project_id}/scripts")
 def api_add_script(project_id: str, data: ScriptCreate) -> dict[str, Any]:
     return save_script(project_id, data.text, data.source_kind)
+
+
+@app.post("/api/projects/{project_id}/scripts/upload")
+async def api_upload_script(project_id: str, file: UploadFile = File(...)) -> dict[str, Any]:
+    filename = Path(file.filename or "").name
+    if Path(filename).suffix.lower() not in ALLOWED_SCRIPT_SUFFIXES:
+        raise HTTPException(status_code=415, detail="Abhi sirf .txt aur .md script files supported hain.")
+    raw = await file.read(MAX_SCRIPT_BYTES + 1)
+    if len(raw) > MAX_SCRIPT_BYTES:
+        raise HTTPException(status_code=413, detail="Script configured size limit se badi hai.")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail="File UTF-8 text format mein nahi hai.") from exc
+    return save_script(project_id, text, f"upload:{Path(filename).suffix.lower()}")
 
 
 @app.get("/api/projects/{project_id}/scripts/{script_id}")
@@ -298,6 +351,18 @@ def api_get_script(project_id: str, script_id: str) -> dict[str, Any]:
     return dict(row)
 
 
+@app.post("/api/projects/{project_id}/scripts/{script_id}/versions")
+def api_create_script_version(project_id: str, script_id: str, data: ScriptVersionCreate) -> dict[str, Any]:
+    get_project(project_id)
+    with connect_db() as conn:
+        exists = conn.execute(
+            "SELECT id FROM scripts WHERE id = ? AND project_id = ?", (script_id, project_id)
+        ).fetchone()
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Parent script version nahi mila.")
+    return save_script(project_id, data.text, "explicit_edit")
+
+
 @app.post("/api/projects/{project_id}/analysis")
 def api_analyse(project_id: str, script_id: str = Form(...)) -> dict[str, Any]:
     return run_analysis(project_id, script_id)
@@ -306,6 +371,21 @@ def api_analyse(project_id: str, script_id: str = Form(...)) -> dict[str, Any]:
 @app.get("/api/projects/{project_id}/analysis/{analysis_id}")
 def api_get_analysis(project_id: str, analysis_id: str) -> dict[str, Any]:
     return get_analysis(project_id, analysis_id)
+
+
+@app.patch("/api/projects/{project_id}/scenes/{scene_id}")
+def api_update_scene(project_id: str, scene_id: str, data: SceneUpdate) -> dict[str, Any]:
+    return update_scene(project_id, scene_id, data.visual_intent)
+
+
+@app.post("/api/projects/{project_id}/analysis/{analysis_id}/approve")
+def api_approve_analysis(project_id: str, analysis_id: str) -> dict[str, Any]:
+    return approve_analysis(project_id, analysis_id)
+
+
+def html_escape(value: str) -> str:
+    return (value.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#x27;"))
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -328,21 +408,13 @@ def home() -> str:
     </form><h2>Your projects</h2><ul>{cards or "<li>No projects yet.</li>"}</ul></main></body></html>"""
 
 
-def html_escape(value: str) -> str:
-    return (value.replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#x27;"))
-
-
 @app.post("/projects")
 def web_create_project(
-    title: str = Form(...),
-    language: str = Form("hi-Latn"),
+    title: str = Form(...), language: str = Form("hi-Latn"),
     target_duration_seconds: int | None = Form(None),
 ) -> RedirectResponse:
     project = create_project(ProjectCreate(
-        title=title,
-        language=language,
-        target_duration_seconds=target_duration_seconds,
+        title=title, language=language, target_duration_seconds=target_duration_seconds,
     ))
     return RedirectResponse(url=f"/projects/{project['id']}", status_code=303)
 
@@ -361,7 +433,7 @@ def project_page(project_id: str) -> str:
         f'<option value="{s["id"]}">Version {s["version_number"]}</option>' for s in scripts
     )
     analysis_links = "".join(
-        f'<li><a href="/projects/{project_id}/analysis/{a["id"]}">Analysis — {a["status"]}</a></li>'
+        f'<li><a href="/projects/{project_id}/analysis/{a["id"]}">Analysis — {html_escape(a["status"])}</a></li>'
         for a in analyses
     )
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -393,13 +465,25 @@ def web_analyse(project_id: str, script_id: str = Form(...)) -> RedirectResponse
 def analysis_page(project_id: str, analysis_id: str) -> str:
     result = get_analysis(project_id, analysis_id)
     scene_cards = "".join(
-        f'<article class="scene"><h3>Scene {s["order_index"]}</h3><p class="muted">Characters {s["source_start"]}–{s["source_end"]}</p><pre>{html_escape(s["narration_excerpt"])}</pre><p>{html_escape(s["visual_intent"])}</p></article>'
+        f'<article class="scene"><h3>Scene {s["order_index"]}</h3>'
+        f'<p class="muted">Characters {s["source_start"]}–{s["source_end"]}</p>'
+        f'<pre>{html_escape(s["narration_excerpt"])}</pre>'
+        f'<p>{html_escape(s["visual_intent"])}</p></article>'
         for s in result["scenes"]
     )
+    action = ""
+    if result["analysis"]["status"] == "needs_review":
+        action = f'<form method="post" action="/projects/{project_id}/analysis/{analysis_id}/approve"><button type="submit">Approve this scene plan</button></form>'
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>Scene plan</title>
     <link rel="stylesheet" href="/static/app.css"></head><body><main>
     <p><a href="/projects/{project_id}">← Project</a></p><h1>Draft scene plan</h1>
     <p>Status: {html_escape(result["analysis"]["status"])}</p>
-    <p>This is a paragraph-based draft. Narration excerpts are copied directly from the saved script.</p>
-    {scene_cards}</main></body></html>"""
+    <p>Paragraph-based draft. Narration excerpts are copied directly from the saved script.</p>
+    {scene_cards}{action}</main></body></html>"""
+
+
+@app.post("/projects/{project_id}/analysis/{analysis_id}/approve")
+def web_approve(project_id: str, analysis_id: str) -> RedirectResponse:
+    approve_analysis(project_id, analysis_id)
+    return RedirectResponse(url=f"/projects/{project_id}/analysis/{analysis_id}", status_code=303)
