@@ -158,7 +158,7 @@ def test_scene_visual_edit_is_blocked_after_approval(client):
 
 def test_scene_can_be_split_and_combined_without_losing_script_text(client):
     project_id = make_project(client)
-    script = "First scene has an opening thought. Second scene continues the story."
+    script = "First scene has an opening thought and second thought continues the story."
     saved = client.post(
         f"/api/projects/{project_id}/scripts",
         json={"text": script},
@@ -168,7 +168,7 @@ def test_scene_can_be_split_and_combined_without_losing_script_text(client):
         data={"script_id": saved["id"]},
     ).json()
     original_scene = analysis["scenes"][0]
-    split_at = len("First scene has an opening thought. ")
+    split_at = len("First scene has an opening thought ")
     split = client.post(
         f"/api/projects/{project_id}/scenes/{original_scene['id']}/split",
         json={"split_at": split_at},
