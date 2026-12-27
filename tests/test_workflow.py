@@ -1,4 +1,5 @@
 import hashlib
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -201,3 +202,24 @@ def test_scene_split_rejects_word_interior_boundary(client):
         json={"split_at": 3},
     )
     assert response.status_code == 422
+
+
+
+def test_original_hubble_demo_script_runs_through_intake_pipeline(client):
+    project_id = make_project(client)
+    demo_path = Path(__file__).parents[1] / "examples" / "demo_script_hubble_hi_latn.txt"
+    demo_text = demo_path.read_text(encoding="utf-8")
+    saved = client.post(
+        f"/api/projects/{project_id}/scripts",
+        json={"text": demo_text, "source_kind": "demo_fixture"},
+    )
+    assert saved.status_code == 200
+    analysis = client.post(
+        f"/api/projects/{project_id}/analysis",
+        data={"script_id": saved.json()["id"]},
+    )
+    assert analysis.status_code == 200
+    scenes = analysis.json()["scenes"]
+    assert len(scenes) == 5
+    assert "".join(scene["narration_excerpt"] for scene in scenes) == demo_text
+    assert all(scene["duration_seconds"] > 0 for scene in scenes)
