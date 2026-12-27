@@ -862,12 +862,11 @@ def project_page(project_id: str) -> str:
     <link rel="stylesheet" href="/static/app.css"></head><body><main>
     <p><a href="/">← Saare projects</a></p><h1>{html_escape(project["title"])}</h1>
     <p>Language: {html_escape(project["language"])}</p>
-    <h2>Final script add karein</h2><form method="post" action="/projects/{project_id}/scripts">
-    <label>Script yahan paste karein<textarea name="text" rows="14" required></textarea></label>
-    <button type="submit">Original script save karein</button></form>
-    <form method="post" enctype="multipart/form-data" action="/projects/{project_id}/scripts/upload">
-    <label>Ya .txt / .md file upload karein<input type="file" name="file" accept=".txt,.md" required></label>
-    <button type="submit">Script upload karein</button></form>
+    <h2>Documentary JSON script upload karein</h2>
+    <p class="muted">System ka input aapki fixed JSON script hai. Narration beats[].text se li jayegi; baaki visual, roadmap aur source metadata production stages ko diya jayega.</p>
+    <form method="post" enctype="multipart/form-data" action="/projects/{project_id}/scripts/json-upload">
+    <label>JSON file<input type="file" name="file" accept=".json,application/json" required></label>
+    <button type="submit">JSON script import karein</button></form>
     {"<h2>Script ko scenes mein baantein</h2><form method='post' action='/projects/" + project_id + "/analyse'><label>Script version chunein<select name='script_id'>" + script_options + "</select></label><button type='submit'>Scene plan banayein</button></form>" if scripts else ""}
     {"<h2>Research candidates dhoondein</h2><form method='post' action='/projects/" + project_id + "/research'><label>Script version chunein<select name='script_id'>" + script_options + "</select></label><button type='submit'>Fact-check candidates banayein</button></form><p class='muted'>Ye sirf likely factual claims chunta hai; facts verify nahi karta.</p>" if scripts else ""}
     <h2>Script ke versions</h2><ul>{"".join(f'<li>Version {s["version_number"]} · SHA-256 {s["content_sha256"][:12]}…</li>' for s in scripts) or "<li>No script saved yet.</li>"}</ul>
@@ -877,6 +876,29 @@ def project_page(project_id: str) -> str:
 @app.post("/projects/{project_id}/scripts")
 def web_add_script(project_id: str, text: str = Form(...)) -> RedirectResponse:
     save_script(project_id, text, "pasted_text")
+    return RedirectResponse(url=f"/projects/{project_id}", status_code=303)
+
+
+@app.post("/projects/{project_id}/scripts/json-upload")
+async def web_upload_json_script(project_id: str, file: UploadFile = File(...)) -> RedirectResponse:
+    filename = Path(file.filename or "").name
+    if Path(filename).suffix.lower() != ".json":
+        raise HTTPException(status_code=415, detail="Sirf documentary JSON script file supported hai.")
+    raw = await file.read(MAX_SCRIPT_BYTES + 1)
+    if len(raw) > MAX_SCRIPT_BYTES:
+        raise HTTPException(status_code=413, detail="JSON script configured size limit se badi hai.")
+    try:
+        raw_json = raw.decode("utf-8")
+        parsed = parse_documentary_json(raw_json)
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail="JSON file UTF-8 format mein honi chahiye.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    project = get_project(project_id)
+    if project["target_duration_seconds"] is None:
+        with connect_db() as conn:
+            conn.execute("UPDATE projects SET target_duration_seconds = ? WHERE id = ?", (parsed.target_seconds, project_id))
+    save_script(project_id, parsed.narration, "documentary_json", source_payload_json=raw_json)
     return RedirectResponse(url=f"/projects/{project_id}", status_code=303)
 
 
