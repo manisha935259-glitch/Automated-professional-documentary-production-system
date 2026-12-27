@@ -1,0 +1,52 @@
+# Phase 2 — Research and Fact-check Engine
+
+**Status:** Contract and strict evidence registry foundation. No web-search provider or automatic claim-verification model is connected yet.
+
+## Goal
+
+Turn the immutable narration and approved scene plan into a traceable list of factual claims that need checking. For each checked claim, retain the exact script excerpt, evidence source, access date, source location, evidence excerpt, and reviewer decision.
+
+This phase must never silently rewrite narration or claim that an unchecked statement is true.
+
+## Workflow
+
+1. Read the exact saved script version and its SHA-256 fingerprint.
+2. Extract candidate claims while retaining exact source offsets.
+3. Prioritize dates, quantities, scientific statements, causal explanations, historical statements, and geographic claims.
+4. Search authoritative sources appropriate to the subject; prefer primary records, official institutions, scientific papers, and official datasets.
+5. Record only sources that were actually opened and inspected.
+6. Link each claim to source excerpts and a locator such as a page, heading, table, or section.
+7. Classify evidence as supporting, contradicting, or contextualizing.
+8. Mark claims as unverified, supported, conflicting, unsupported, or needing human review.
+9. Require human review for conflicts, weak evidence, ambiguous wording, or important claims before the report can be completed.
+
+## Implemented foundation
+
+The app/research.py module defines strict version 1.0 models for evidence sources, claims, evidence links, and research reports. It validates:
+- HTTP(S) source URLs and source metadata.
+- Unique source IDs and valid claim-to-source references.
+- Exact claim excerpt length and source offsets.
+- Supporting evidence for supported claims.
+- Both sides of evidence for conflicting claims.
+- A record of checked sources for unsupported claims.
+- No unresolved claims in a report marked completed.
+- Exact claim text against the immutable script when validate_claims_against_script is called.
+
+## Evidence rules
+
+- A search result snippet is not proof that a source was opened.
+- A source URL alone is not evidence; retain the relevant excerpt and locator.
+- Do not invent publication dates, authors, source titles, or access events.
+- Prefer primary and institutional sources; label secondary sources honestly.
+- If credible sources disagree, preserve the disagreement and explain it; do not silently choose a convenient value.
+- Absence of a found source is not proof that a claim is false.
+- Automated extraction and evidence matching are proposals. A human must review high-impact scientific claims and conflicts.
+- Never send narration to an external provider unless the operator has explicitly configured it and reviewed its data-handling terms.
+
+## Next implementation steps
+
+1. Add a claim-extraction provider contract that cannot rewrite source text.
+2. Add a research job record and a project UI for claim review.
+3. Add a source-search adapter with a strict opened-source/provenance boundary.
+4. Add evidence capture and citation export.
+5. Add tests for stale script versions, duplicate claims, provider failures, source provenance, and report approval.
