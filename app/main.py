@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.scene_planner import validate_scene_plan
-from app.semantic_planner import HeuristicSemanticProvider
+from app.planner_provider import build_scene_planner_provider
 
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("DOCUMENTARY_DATA_DIR", APP_DIR.parent / "data"))
@@ -265,7 +265,7 @@ def run_analysis(project_id: str, script_id: str) -> dict[str, Any]:
         "timing_rate_wpm": ESTIMATED_WORDS_PER_MINUTE,
         "source_text": source,
     }
-    provider = HeuristicSemanticProvider()
+    provider = build_scene_planner_provider()
     try:
         proposal = provider.plan(request)
         validated = validate_scene_plan(
