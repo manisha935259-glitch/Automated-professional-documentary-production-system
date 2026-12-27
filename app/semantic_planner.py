@@ -13,21 +13,21 @@ CUE_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "map", "location", "country", "city", "region", "orbit", "earth", "planet",
         "जगह", "शहर", "देश", "क्षेत्र", "कक्षा", "धरती", "पृथ्वी",
     )),
-    ("chart", (
-        "percent", "percentage", "data", "statistics", "comparison", "compared",
-        "increase", "decrease", "million", "billion", "km", "kilometer", "year",
-        "प्रतिशत", "आंकड़े", "तुलना", "लाख", "करोड़", "किलोमीटर", "साल", "वर्ष",
+    ("3d", (
+        "inside", "structure", "cross-section", "layers", "engine", "mirror",
+        "lens", "black hole", "galaxy", "satellite", "spacecraft", "hubble",
+        "अंदर", "संरचना", "परत", "इंजन", "दर्पण", "लेंस", "ब्लैक होल",
+        "आकाशगंगा", "उपग्रह", "अंतरिक्ष यान",
     )),
     ("archive", (
         "in 19", "in 20", "history", "historical", "launched", "discovered",
         "mission", "telescope", "scientist", "astronaut", "पहले", "इतिहास",
         "लॉन्च", "खोज", "मिशन", "वैज्ञानिक", "अंतरिक्ष यात्री",
     )),
-    ("3d", (
-        "inside", "structure", "cross-section", "layers", "engine", "mirror",
-        "lens", "black hole", "galaxy", "satellite", "spacecraft", "hubble",
-        "अंदर", "संरचना", "परत", "इंजन", "दर्पण", "लेंस", "ब्लैक होल",
-        "आकाशगंगा", "उपग्रह", "अंतरिक्ष यान",
+    ("chart", (
+        "percent", "percentage", "data", "statistics", "comparison", "compared",
+        "increase", "decrease", "million", "billion", "km", "kilometer", "year",
+        "प्रतिशत", "आंकड़े", "तुलना", "लाख", "करोड़", "किलोमीटर", "साल", "वर्ष",
     )),
     ("diagram", (
         "how it works", "process", "mechanism", "because", "therefore", "caused",
