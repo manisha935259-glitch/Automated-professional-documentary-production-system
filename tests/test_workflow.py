@@ -152,3 +152,52 @@ def test_scene_visual_edit_is_blocked_after_approval(client):
         json={"visual_intent": "This change should be blocked"},
     )
     assert blocked.status_code == 409
+
+
+
+def test_scene_can_be_split_and_combined_without_losing_script_text(client):
+    project_id = make_project(client)
+    script = "First scene has an opening thought. Second scene continues the story."
+    saved = client.post(
+        f"/api/projects/{project_id}/scripts",
+        json={"text": script},
+    ).json()
+    analysis = client.post(
+        f"/api/projects/{project_id}/analysis",
+        data={"script_id": saved["id"]},
+    ).json()
+    original_scene = analysis["scenes"][0]
+    split_at = len("First scene has an opening thought. ")
+    split = client.post(
+        f"/api/projects/{project_id}/scenes/{original_scene['id']}/split",
+        json={"split_at": split_at},
+    )
+    assert split.status_code == 200
+    split_scenes = split.json()["scenes"]
+    assert len(split_scenes) == 2
+    assert "".join(scene["narration_excerpt"] for scene in split_scenes) == script
+    combined = client.post(
+        f"/api/projects/{project_id}/scenes/{split_scenes[0]['id']}/combine-next"
+    )
+    assert combined.status_code == 200
+    combined_scenes = combined.json()["scenes"]
+    assert len(combined_scenes) == 1
+    assert combined_scenes[0]["narration_excerpt"] == script
+
+
+def test_scene_split_rejects_word_interior_boundary(client):
+    project_id = make_project(client)
+    saved = client.post(
+        f"/api/projects/{project_id}/scripts",
+        json={"text": "A complete sentence for splitting."},
+    ).json()
+    analysis = client.post(
+        f"/api/projects/{project_id}/analysis",
+        data={"script_id": saved["id"]},
+    ).json()
+    scene_id = analysis["scenes"][0]["id"]
+    response = client.post(
+        f"/api/projects/{project_id}/scenes/{scene_id}/split",
+        json={"split_at": 3},
+    )
+    assert response.status_code == 422
