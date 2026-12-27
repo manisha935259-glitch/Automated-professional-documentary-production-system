@@ -138,7 +138,7 @@ def get_project(project_id: str) -> dict[str, Any]:
     return dict(row)
 
 
-def save_script(project_id: str, text: str, source_kind: str) -> dict[str, Any]:
+def save_script(project_id: str, text: str, source_kind: str, parent_script_id: str | None = None) -> dict[str, Any]:
     get_project(project_id)
     if not text.strip():
         raise HTTPException(status_code=422, detail="Script khaali hai.")
@@ -152,7 +152,7 @@ def save_script(project_id: str, text: str, source_kind: str) -> dict[str, Any]:
             (project_id,),
         ).fetchone()
         version = 1 if latest is None else int(latest["version_number"]) + 1
-        parent_id = None if latest is None else latest["id"]
+        parent_id = parent_script_id if parent_script_id is not None else (None if latest is None else latest["id"])
         conn.execute(
             """INSERT INTO scripts
             (id, project_id, version_number, original_text, content_sha256, source_kind, created_at, parent_version_id)
@@ -360,7 +360,7 @@ def api_create_script_version(project_id: str, script_id: str, data: ScriptVersi
         ).fetchone()
     if exists is None:
         raise HTTPException(status_code=404, detail="Parent script version nahi mila.")
-    return save_script(project_id, data.text, "explicit_edit")
+    return save_script(project_id, data.text, "explicit_edit", parent_script_id=script_id)
 
 
 @app.post("/api/projects/{project_id}/analysis")
