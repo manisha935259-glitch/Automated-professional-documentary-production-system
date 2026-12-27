@@ -2,9 +2,15 @@ name: Phase 1 tests
 
 on:
   push:
-    branches: ["feature/phase-1-mvp"]
+    branches:
+      - feature/phase-1-mvp
   pull_request:
-    branches: ["main"]
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -18,5 +24,5 @@ jobs:
           python-version: "3.12"
       - name: Install project and test dependencies
         run: python -m pip install -e ".[dev]"
-      - name: Run tests
+      - name: Run automated tests
         run: pytest -q
