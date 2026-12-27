@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 APP_DIR = Path(__file__).resolve().parent
@@ -20,6 +21,7 @@ DB_PATH = DATA_DIR / "documentary_phase1.sqlite3"
 MAX_SCRIPT_BYTES = int(os.environ.get("MAX_SCRIPT_BYTES", str(2 * 1024 * 1024)))
 
 app = FastAPI(title="Documentary Production System — Phase 1", version="0.1.0")
+app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 
 
 def now_iso() -> str:
