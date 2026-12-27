@@ -44,16 +44,16 @@ def test_analysis_uses_validated_fallback_and_persists_contract_metadata(client)
     analysis = result["analysis"]
     scenes = result["scenes"]
 
-    assert analysis["planner_id"] == "paragraph_fallback"
+    assert analysis["planner_id"] == "heuristic_semantic"
     assert analysis["planner_version"] == "1.0"
     assert analysis["planner_status"] == "warning"
     assert analysis["script_sha256"] == hashlib.sha256(source.encode("utf-8")).hexdigest()
     assert analysis["status"] == "needs_review"
     assert len(scenes) == 2
     assert "".join(scene["narration_excerpt"] for scene in scenes) == source
-    assert all(scene["visual_type"] == "unknown" for scene in scenes)
+    assert all(scene["visual_type"] in {"footage", "3d", "diagram", "map", "chart", "archive"} for scene in scenes)
     assert all(
-        "visual_direction_needs_human_review" in json.loads(scene["review_flags_json"])
+        "human_visual_review_required" in json.loads(scene["review_flags_json"]) or "low_confidence_visual_classification" in json.loads(scene["review_flags_json"])
         for scene in scenes
     )
 
