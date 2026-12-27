@@ -37,10 +37,12 @@ If you deliberately change the narration later, save it as a new version. The pr
 
 Choose a saved script version and create a scene plan.
 
-The current baseline makes one draft scene per paragraph. It also:
+The current default planner makes sentence-level draft scenes and uses English/Hindi keyword cues to suggest a visual category. It may suggest footage, 3D, diagrams, maps, charts, or archive material. These are provisional suggestions, not verified decisions. It also:
 - Keeps every original character in the ordered scene ranges.
 - Shows the original narration excerpt for each scene.
 - Estimates reading time using the configured words-per-minute assumption.
+- Shows the suggested visual category and why a human review is required.
+- Preserves exact source text even when sentence boundaries include line breaks.
 - Lets you edit a scene's visual idea.
 - Suggests a split point and allows you to combine a scene with the next scene.
 
@@ -48,9 +50,13 @@ A split must be between words. The suggested split point is only a starting poin
 
 ## Approve a plan
 
-Read the scene excerpts and review the visual ideas. When the plan is ready, choose **Scene plan approve karein**.
+Read the scene excerpts and review the visual category, visual idea, and review flags. The offline planner uses simple keyword rules; it does not understand the full scientific context. Verify dates, numbers, scientific claims, and visual accuracy independently. When the plan is ready, choose **Scene plan approve karein**.
 
 An approved plan is locked against scene edits. If you create a new narration version, the older plan becomes stale and must be analysed again.
+
+## Optional AI scene planning
+
+An OpenAI-compatible provider adapter is included but remains inactive until configured. A developer/operator can copy .env.example to a private .env file and set SCENE_PLANNER_API_KEY and SCENE_PLANNER_MODEL. The API key must never be pasted into source code or committed to Git. The original narration is sent to the configured provider, so check its privacy/data-handling terms first. If credentials are missing or the provider is unavailable, the offline planner is used. A remote response that fails source validation is rejected rather than silently repaired.
 
 ## Where project data is stored
 
