@@ -1,0 +1,12 @@
+{
+  "title":"Remotion engine integration test",
+  "scenes":[{
+    "id":"intro","chapter":"REMOTION ENGINE",
+    "title":"Motion graphics, built from data",
+    "caption":"A real Remotion render with animated typography and a data-driven chart.",
+    "duration_seconds":4,
+    "chart":{"title":"Sample values","unit":"illustrative units","points":[
+      {"label":"A","value":4},{"label":"B","value":8},{"label":"C","value":6}
+    ]}
+  }]
+}
