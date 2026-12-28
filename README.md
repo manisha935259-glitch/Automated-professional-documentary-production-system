@@ -9,7 +9,7 @@ A staged system for producing professional faceless documentaries from a user-su
 - Phase 1 technical contract: `docs/phases/PHASE_01_TECHNICAL_DESIGN.md`
 - Phase 2 research/fact-check foundation: `docs/phases/PHASE_02_RESEARCH_AND_FACT_CHECK.md`
 - Phase 3 status: `docs/PROJECT_STATUS_AND_REMAINING_WORK.md`
-- Durable worker: `docs/phases/PHASE_03_DURABLE_WORKER_QUEUE.md`
+- Durable worker: `docs/phases/PHASE_03_DURABLE_WORKER_QUEUE.md`\n- Asset preparation: `docs/phases/PHASE_03_ASSET_PREPARATION.md`
 - Active implementation branch: `feature/scene-planner-contract`
 - Pull request: [#2 — Scene planner and production foundations](https://github.com/manisha935259-glitch/Automated-professional-documentary-production-system/pull/2)
 
@@ -58,7 +58,7 @@ python -m app.worker
 
 The worker currently executes scene planning, heuristic research-candidate extraction and NASA asset discovery. It records outputs and provenance, recovers interrupted stages, and stops with a visible `blocked` status at the first engine that has not yet been implemented. It does not pretend that a blocked job is complete.
 
-NASA discovery results require item-level rights and attribution review. Research candidates remain unverified. Asset download/preparation, narration audio, 3D/motion graphics, timeline assembly, rendering and QC are still future engines.
+NASA discovery results require item-level rights and attribution review. Research candidates remain unverified. NASA preview preparation is now connected: bounded preview downloads, SHA-256 cache, provenance manifests and strict rights-pending labels. Original-resolution media, rights clearance, narration audio, 3D/motion graphics, timeline assembly, rendering and QC are still future engines.
 
 ## Run tests
 
