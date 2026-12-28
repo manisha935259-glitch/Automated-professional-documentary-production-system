@@ -16,6 +16,8 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      DOC_RENDER_TEST_ARTIFACT_DIR: artifacts/renderer-smoke-test
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -33,3 +35,12 @@ jobs:
         run: python -m compileall -q app tests
       - name: Run automated tests
         run: pytest -q
+
+      - name: Upload real FFmpeg preview sample
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: renderer-smoke-test
+          path: artifacts/renderer-smoke-test/
+          if-no-files-found: warn
+          retention-days: 7
