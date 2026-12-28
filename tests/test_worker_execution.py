@@ -1,0 +1,108 @@
+import json
+
+from app import main as application
+from app.production_pipeline import create_production_job, complete_stage, start_stage
+from app.worker import JobLease, SQLiteJobQueue, process_production_job
+
+
+RAW_JSON = json.dumps({
+    "title": "Worker test",
+    "roadmap": [],
+    "terms": [],
+    "verify": [],
+    "sources": [],
+    "target_sec": 30,
+    "beats": [{
+        "id": "one",
+        "chapter": "Opening",
+        "text": "A short test narration.",
+        "show": {"type": "footage", "scene": "A simple scene", "data": {}},
+        "visual": {
+            "keywords": ["test scene"],
+            "must": [],
+            "avoid": [],
+            "title_must": [],
+            "kind": "footage",
+            "mood": "neutral",
+        },
+    }],
+}, ensure_ascii=False)
+
+
+def create_test_job(tmp_path, monkeypatch):
+    monkeypatch.setattr(application, "DB_PATH", tmp_path / "worker-app.sqlite3")
+    application.init_db()
+    project = application.create_project(
+        application.ProjectCreate(title="Worker test", language="English")
+    )
+    saved = application.save_script(
+        project["id"], "A short test narration.", "documentary_json",
+        source_payload_json=RAW_JSON,
+    )
+    job_payload = application.create_saved_production_job(project["id"], saved["id"])
+    return project, saved, job_payload
+
+
+def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path, monkeypatch):
+    project, saved, payload = create_test_job(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        application, "run_analysis",
+        lambda project_id, script_id: {"analysis": {"id": "analysis-1"}},
+    )
+    monkeypatch.setattr(
+        application, "run_research",
+        lambda project_id, script_id: {"id": "research-1", "report": {"claims": [{"id": "c1"}]}},
+    )
+    monkeypatch.setattr(
+        application, "run_asset_discovery",
+        lambda project_id, script_id: {
+            "id": "assets-1", "status": "partial",
+            "result": {"candidate_count": 2},
+        },
+    )
+
+    lease = JobLease(payload["job_id"], "test-worker", 9999999999, 1)
+    process_production_job(lease)
+
+    result = application.get_production_job(project["id"], payload["job_id"])
+    assert result["status"] == "blocked"
+    assert result["completed_stages"] == 4
+    assert result["stages"][1]["output"]["analysis_id"] == "analysis-1"
+    assert result["stages"][2]["output"]["verification"] == "candidate_extraction_only_unverified"
+    assert result["stages"][3]["output"]["candidate_count"] == 2
+    assert result["stages"][4]["output"]["blocked_reason"] == "STAGE_EXECUTOR_NOT_IMPLEMENTED"
+
+
+def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypatch):
+    project, saved, payload = create_test_job(tmp_path, monkeypatch)
+    job = create_production_job(RAW_JSON, project["id"], saved["id"])
+    start_stage(job, "script_validation")
+    complete_stage(job, "script_validation", {"validated": True})
+    start_stage(job, "scene_planning")
+    with application.connect_db() as connection:
+        connection.execute(
+            "UPDATE production_jobs SET job_json = ?, status = 'running' WHERE id = ?",
+            (json.dumps(job.to_dict(), ensure_ascii=False), payload["job_id"]),
+        )
+    monkeypatch.setattr(
+        application, "run_analysis",
+        lambda project_id, script_id: {"analysis": {"id": "recovered-analysis"}},
+    )
+    monkeypatch.setattr(
+        application, "run_research",
+        lambda project_id, script_id: {"id": "research-2", "report": {"claims": []}},
+    )
+    monkeypatch.setattr(
+        application, "run_asset_discovery",
+        lambda project_id, script_id: {
+            "id": "assets-2", "status": "succeeded",
+            "result": {"candidate_count": 1},
+        },
+    )
+
+    process_production_job(JobLease(payload["job_id"], "worker-b", 9999999999, 2))
+
+    result = application.get_production_job(project["id"], payload["job_id"])
+    assert result["status"] == "blocked"
+    assert result["stages"][1]["status"] == "succeeded"
+    assert result["stages"][1]["attempts"] == 2
