@@ -15,23 +15,24 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | Asset discovery | Worker-integrated | NASA Image Library provider, JSON-derived queries, deduplication, partial-failure records, provenance and rights-review flags | Broader provider coverage and automated authoritative source selection |
 | Asset preparation | Preview engine + worker | Bounded NASA preview downloads, URL/SSRF safeguards, MIME/signature checks, SHA-256 cache, JSON manifests | Original media retrieval, item-level rights clearance, proxy/transcode generation |
 | Narration audio | Local Piper adapter + worker | One validated PCM WAV per original beat, exact text preservation, SHA-256 audio manifest, explicit missing-provider block | Voice installation/configuration, word alignment, pronunciation controls, combined mix, loudness/audio QC |
+| Scene assembly | Timeline manifest engine + worker | One scene per beat, exact narration/audio integrity checks, duration-based timeline, deterministic NASA preview matching, visual gaps and rights gates | Semantic art direction, word-aligned captions, motion graphics, rendered transitions, sound mix, actual video render |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
 ## Remaining production systems
 
-1. **Durable worker/queue** — claim jobs safely, resume after process restart, prevent duplicate execution, record heartbeat and retry policy.
+1. **Durable worker/queue** — SQLite leases, heartbeat, crash recovery and early-stage execution are implemented; production-grade distributed queueing and retry operations still need hardening.
 2. **Automatic research** — web search provider, source retrieval, source metadata, evidence-to-claim matching, conflict detection and citations.
 3. **Asset preparation** — preview download/cache is implemented; still inspect original-media metadata, verify item-level rights, retrieve approved originals and generate production proxies.
 4. **Narration audio** — per-beat local Piper WAV generation is implemented; still add pronunciation dictionary, timing/alignment, voice controls, combined mix and audio QC.
 5. **Visual production** — scene templates, maps/charts/motion graphics, Blender asset selection and scientifically accurate 3D scenes.
-6. **Scene assembly** — timeline generation, transitions, captions, sound design, music licensing and compositing.
+6. **Scene assembly** — a beat-level JSON timeline is implemented; semantic visual direction, word-aligned captions, transitions, sound design, music licensing and compositing remain.
 7. **Rendering** — real FFmpeg/Blender render worker, configurable preview/master profiles, storage and resumable outputs.
 8. **Quality control** — missing-media detection, audio/video sync, black-frame/silence checks, subtitle checks, factual/rights gates and final report.
 9. **Operator experience** — one JSON upload, live progress, actionable failure messages, preview review and final export.
 
 ## First-video acceptance gate
 
-A first preview is considered real only when a valid JSON script can pass through automated scene planning, research/evidence capture, asset discovery and preparation, narration audio, scene assembly, render, and QC, producing a playable video file plus a source/rights report. A scene plan, asset list, or mocked render does not meet this gate.
+A first preview is considered real only when a valid JSON script can pass through automated scene planning, research/evidence capture, asset discovery and preparation, narration audio, scene assembly, render, and QC, producing a playable video file plus a source/rights report. A scene plan, asset list, timeline manifest, or mocked render does not meet this gate.
 
 ## Operating rule
 
