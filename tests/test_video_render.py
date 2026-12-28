@@ -91,7 +91,10 @@ def test_renders_mp4_preview_and_caption_sidecar(tmp_path):
     assert result["scene_count"] == 1
     assert result["missing_visual_count"] == 0
     assert len(calls) == 2
-    assert "zoompan" in calls[0][calls[0].index("-vf") + 1]
+    assert "zoompan" in calls[0][calls[0].index("-filter_complex") + 1]
+    assert "overlay=0:0" in calls[0][calls[0].index("-filter_complex") + 1]
+    assert result["graphics_engine"] == "editorial_lower_third_v1"
+    assert result["graphics_scene_count"] == 1
 
 
 def test_renders_missing_visual_as_neutral_slate(tmp_path):
