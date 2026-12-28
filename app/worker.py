@@ -20,6 +20,7 @@ from app.asset_preparation import NASAAssetPreparer, write_preparation_manifest
 from app.narration_audio import (
     PiperCLIProvider, TTSProviderNotConfigured, synthesize_documentary_beats, write_audio_manifest,
 )
+from app.scene_assembly import assemble_scene_timeline, write_timeline_manifest
 
 
 @dataclass(frozen=True)
@@ -245,6 +246,7 @@ def process_production_job(lease: JobLease) -> None:
         "asset_discovery": lambda: _asset_discovery_output(application, job),
         "asset_preparation": lambda: _asset_preparation_output(application, job),
         "narration_audio": lambda: _narration_audio_output(application, job),
+        "scene_assembly": lambda: _scene_assembly_output(application, job),
     }
 
     for stage_name in PIPELINE_STAGES:
@@ -390,6 +392,63 @@ def _narration_audio_output(application, job) -> dict:
         "beat_count": result["beat_count"],
         "narration_preserved": result["narration_preserved"],
         "combined_audio_created": False,
+    }
+
+
+def _scene_assembly_output(application, job) -> dict:
+    """Join exact beat narration, validated WAVs and prepared NASA previews."""
+    import hashlib
+    import json as json_module
+    from pathlib import Path
+
+    stages = {stage.name: stage for stage in job.stages}
+    audio_stage = stages["narration_audio"]
+    asset_stage = stages["asset_preparation"]
+    audio_manifest_value = audio_stage.output.get("manifest_path")
+    asset_manifest_value = asset_stage.output.get("manifest_path")
+    if not audio_manifest_value or not asset_manifest_value:
+        raise RuntimeError("Narration ya asset preparation manifest missing hai.")
+
+    with application.connect_db() as connection:
+        row = connection.execute(
+            "SELECT source_payload_json, source_payload_sha256 FROM scripts "
+            "WHERE id = ? AND project_id = ?",
+            (job.script_id, job.project_id),
+        ).fetchone()
+    if row is None or not row["source_payload_json"]:
+        raise RuntimeError("Original documentary JSON payload nahi mila.")
+    actual_hash = hashlib.sha256(row["source_payload_json"].encode("utf-8")).hexdigest()
+    if actual_hash != row["source_payload_sha256"] or actual_hash != job.script_sha256:
+        raise RuntimeError("Original JSON fingerprint mismatch; scene assembly stopped.")
+
+    audio_manifest_path = Path(audio_manifest_value).resolve()
+    asset_manifest_path = Path(asset_manifest_value).resolve()
+    audio_root = (Path(application.DATA_DIR) / "audio" / job.job_id).resolve()
+    asset_root = (Path(application.DATA_DIR) / "assets").resolve()
+    if not audio_manifest_path.is_relative_to(audio_root):
+        raise RuntimeError("Audio manifest approved job folder ke bahar hai.")
+    if not asset_manifest_path.is_relative_to((Path(application.DATA_DIR) / "assets" / "manifests").resolve()):
+        raise RuntimeError("Asset manifest approved folder ke bahar hai.")
+
+    audio_manifest = json_module.loads(audio_manifest_path.read_text(encoding="utf-8"))
+    asset_manifest = json_module.loads(asset_manifest_path.read_text(encoding="utf-8"))
+    timeline = assemble_scene_timeline(
+        row["source_payload_json"],
+        audio_manifest,
+        asset_manifest,
+        audio_root=audio_root,
+        asset_root=asset_root,
+    )
+    destination = Path(application.DATA_DIR) / "timelines" / f"{job.job_id}.json"
+    manifest_path = write_timeline_manifest(timeline, destination)
+    return {
+        "manifest_path": str(manifest_path),
+        "scene_count": timeline["scene_count"],
+        "timeline_duration_seconds": timeline["timeline_duration_seconds"],
+        "scenes_with_visuals": timeline["scenes_with_visuals"],
+        "scenes_missing_visuals": timeline["scenes_missing_visuals"],
+        "publication_allowed": False,
+        "render_ready": False,
     }
 
 
