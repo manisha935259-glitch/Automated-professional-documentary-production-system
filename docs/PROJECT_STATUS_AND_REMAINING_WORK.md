@@ -12,14 +12,14 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | Script/scene planning | Partial | Strict scene-plan contract, validation, offline fallback, optional provider adapter | Reliable semantic planning at production quality |
 | Research/fact-check | Foundation only | Claim candidate extraction, evidence models, manual evidence APIs | Automated web source search, source reading, claim verification and citation coverage |
 | Production orchestration | Foundation only | Nine-stage state machine, progress, sequential gates, retry/error state, persisted job records | Durable background queue, workers, automatic stage execution |
-| Asset discovery | Adapter + persisted API | NASA Image Library provider, JSON-derived queries, deduplication, partial-failure records, provenance and rights-review flags | Worker integration, richer provider coverage, media download/cache, rights verification |
+| Asset discovery | Worker-integrated | NASA Image Library provider, JSON-derived queries, deduplication, partial-failure records, provenance and rights-review flags | Broader provider coverage and automated authoritative source selection |\n| Asset preparation | Preview engine + worker | Bounded NASA preview downloads, URL/SSRF safeguards, MIME/signature checks, SHA-256 cache, JSON manifests | Original media retrieval, item-level rights clearance, proxy/transcode generation |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
 ## Remaining production systems
 
 1. **Durable worker/queue** — claim jobs safely, resume after process restart, prevent duplicate execution, record heartbeat and retry policy.
 2. **Automatic research** — web search provider, source retrieval, source metadata, evidence-to-claim matching, conflict detection and citations.
-3. **Asset preparation** — inspect metadata, verify item-level rights, download approved media, cache assets, generate thumbnails/proxies and validate files.
+3. **Asset preparation** — preview download/cache is implemented; still inspect original-media metadata, verify item-level rights, retrieve approved originals and generate production proxies.
 4. **Narration audio** — text-to-speech provider interface, pronunciation dictionary, timing/alignment, voice consistency and audio QC.
 5. **Visual production** — scene templates, maps/charts/motion graphics, Blender asset selection and scientifically accurate 3D scenes.
 6. **Scene assembly** — timeline generation, transitions, captions, sound design, music licensing and compositing.
