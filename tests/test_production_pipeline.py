@@ -79,11 +79,12 @@ def test_failed_stage_blocks_pipeline_and_can_be_retried():
 
 def test_retry_limit_is_enforced():
     job = create_production_job(sample_json(), "p1", "s1")
-    for attempt in range(3):
-        start_stage(job, "script_validation")
-        fail_stage(job, "script_validation", "TEMP", f"failure {attempt}")
-        if attempt < 2:
-            retry_stage(job, "script_validation")
+    start_stage(job, "script_validation")
+    fail_stage(job, "script_validation", "TEMP", "failure 1")
+    retry_stage(job, "script_validation")
+    fail_stage(job, "script_validation", "TEMP", "failure 2")
+    retry_stage(job, "script_validation")
+    fail_stage(job, "script_validation", "TEMP", "failure 3")
     with pytest.raises(ValueError, match="maximum retry"):
         retry_stage(job, "script_validation")
 
