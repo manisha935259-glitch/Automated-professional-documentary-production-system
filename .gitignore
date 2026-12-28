@@ -8,3 +8,8 @@ data/*
 !data/.gitkeep
 *.sqlite3
 .DS_Store
+
+# Node / Remotion generated files
+remotion/node_modules/
+remotion/out/
+remotion/build/
