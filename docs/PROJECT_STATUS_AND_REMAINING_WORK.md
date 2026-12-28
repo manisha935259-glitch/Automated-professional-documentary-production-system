@@ -1,0 +1,36 @@
+# Project Status and Remaining Work
+
+Last updated: 2026-12-28
+
+This status distinguishes **foundation code** from **working end-to-end production**. A module or API existing does not mean its stage is automatically executed in a real documentary render.
+
+## Completed foundations
+
+| Area | Status | What exists | What is still missing |
+|---|---|---|---|
+| JSON intake | Foundation complete | Canonical JSON validation, exact original-payload preservation, narration extraction from `beats[].text`, payload fingerprint | End-to-end job execution |
+| Script/scene planning | Partial | Strict scene-plan contract, validation, offline fallback, optional provider adapter | Reliable semantic planning at production quality |
+| Research/fact-check | Foundation only | Claim candidate extraction, evidence models, manual evidence APIs | Automated web source search, source reading, claim verification and citation coverage |
+| Production orchestration | Foundation only | Nine-stage state machine, progress, sequential gates, retry/error state, persisted job records | Durable background queue, workers, automatic stage execution |
+| Asset discovery | Adapter + persisted API | NASA Image Library provider, JSON-derived queries, deduplication, partial-failure records, provenance and rights-review flags | Worker integration, richer provider coverage, media download/cache, rights verification |
+| CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
+
+## Remaining production systems
+
+1. **Durable worker/queue** — claim jobs safely, resume after process restart, prevent duplicate execution, record heartbeat and retry policy.
+2. **Automatic research** — web search provider, source retrieval, source metadata, evidence-to-claim matching, conflict detection and citations.
+3. **Asset preparation** — inspect metadata, verify item-level rights, download approved media, cache assets, generate thumbnails/proxies and validate files.
+4. **Narration audio** — text-to-speech provider interface, pronunciation dictionary, timing/alignment, voice consistency and audio QC.
+5. **Visual production** — scene templates, maps/charts/motion graphics, Blender asset selection and scientifically accurate 3D scenes.
+6. **Scene assembly** — timeline generation, transitions, captions, sound design, music licensing and compositing.
+7. **Rendering** — real FFmpeg/Blender render worker, configurable preview/master profiles, storage and resumable outputs.
+8. **Quality control** — missing-media detection, audio/video sync, black-frame/silence checks, subtitle checks, factual/rights gates and final report.
+9. **Operator experience** — one JSON upload, live progress, actionable failure messages, preview review and final export.
+
+## First-video acceptance gate
+
+A first preview is considered real only when a valid JSON script can pass through automated scene planning, research/evidence capture, asset discovery and preparation, narration audio, scene assembly, render, and QC, producing a playable video file plus a source/rights report. A scene plan, asset list, or mocked render does not meet this gate.
+
+## Operating rule
+
+Keep the user's input limited to the canonical JSON script wherever possible. Ask for credentials only when a specific external provider has been implemented and genuinely requires them. Keep uncertain factual claims and unclear asset rights visible as explicit review gates; never silently invent evidence or licensing clearance.
