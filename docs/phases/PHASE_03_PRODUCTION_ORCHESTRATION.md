@@ -49,4 +49,5 @@ This is an orchestration contract and durable job record, not a running worker s
 - Searches NASA's public image-library API and normalizes item title, description, date, center, source page and preview URL.
 - Deduplicates queries and NASA asset IDs.
 - Marks every result `review_required`; it does not assume every NASA-library item is public-domain or cleared for commercial use.
+- `discover_documentary_assets()` runs every distinct beat query, deduplicates asset IDs, and records per-query success/failure instead of hiding provider outages.
 - Does not download media or connect itself to the queued pipeline yet. A later worker will call this adapter, save candidates and record item-level rights/attribution checks before any asset can be used.
