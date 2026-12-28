@@ -5,11 +5,9 @@ kept behind an adapter boundary until each production engine is implemented.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import socket
 import sqlite3
-import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -149,32 +147,16 @@ def run_once(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Documentary production queue worker")
-    parser.add_argument("--once", action="store_true", help="Ek job lease karke exit kare")
-    parser.add_argument("--lease-seconds", type=int, default=120)
-    args = parser.parse_args()
-
-    # Importing the app initializes the same configured database and schema.
+    """Fail closed until real stage adapters are registered."""
     from app import main as application
 
-    application.init_db()\n    queue = SQLiteJobQueue(application.DB_PATH, lease_seconds=args.lease_seconds)
-
-    def adapter_not_configured(lease: JobLease) -> None:
-        print(
-            f"Job {lease.job_id} lease hua, lekin production-stage executor abhi configure nahi hai. "
-            "Job ko complete mark nahi kiya gaya."
-        )
-
-    if args.once:
-        return 0 if run_once(queue, adapter_not_configured) else 0
-    print("Worker queue ready. Stage executor configure hone tak jobs complete nahi honge.")
-    try:
-        while True:
-            if not run_once(queue, adapter_not_configured):
-                time.sleep(2)
-    except KeyboardInterrupt:
-        print("Worker stopped.")
-    return 0
+    application.init_db()
+    SQLiteJobQueue(application.DB_PATH)
+    print(
+        "SQLite lease queue initialize ho gayi hai, lekin scene/research/asset "
+        "execution adapters abhi connect nahi hain. Jobs ko complete mark nahi kiya gaya."
+    )
+    return 2
 
 
 if __name__ == "__main__":
