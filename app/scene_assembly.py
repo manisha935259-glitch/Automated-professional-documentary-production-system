@@ -151,7 +151,10 @@ def assemble_scene_timeline(
         if duration <= 0:
             raise SceneAssemblyError(f"Beat {beat_id} audio duration invalid hai.")
 
-        selected, match_score = _select_asset(beat, prepared_assets, used_ids)
+        image_assets = [item for item in prepared_assets if item.get("media_type", "image") == "image"]
+        video_assets = [item for item in prepared_assets if item.get("media_type") == "video"]
+        selected, match_score = _select_asset(beat, image_assets, used_ids)
+        video_selected, video_match_score = _select_asset(beat, video_assets, set())
         visual = beat.get("visual", {})
         show = beat.get("show", {})
         visual_asset = None
@@ -169,6 +172,26 @@ def assemble_scene_timeline(
                 "path": str(asset_path),
                 "sha256": selected.get("sha256"),
                 "match_score_percent": match_score,
+                "rights_status": "review_required",
+                "usage_status": "preview_only_not_cleared_for_publication",
+            }
+
+        video_asset_candidate = None
+        if video_selected is not None:
+            video_path = _safe_child_path(
+                video_selected.get("local_path"), asset_base, f"Beat {beat_id} video candidate"
+            )
+            video_digest = hashlib.sha256(video_path.read_bytes()).hexdigest()
+            if video_selected.get("sha256") != video_digest:
+                raise SceneAssemblyError(f"Beat {beat_id} video checksum mismatch.")
+            video_asset_candidate = {
+                "asset_id": str(video_selected.get("asset_id", "")),
+                "title": str(video_selected.get("title", "")),
+                "path": str(video_path),
+                "sha256": video_selected.get("sha256"),
+                "match_score_percent": video_match_score,
+                "media_type": "video",
+                "integration_status": "prepared_pending_remotion_video_support",
                 "rights_status": "review_required",
                 "usage_status": "preview_only_not_cleared_for_publication",
             }
@@ -199,7 +222,12 @@ def assemble_scene_timeline(
                 "mood": visual.get("mood", "neutral") if isinstance(visual, dict) else "neutral",
             },
             "visual_asset": visual_asset,
-            "visual_status": "preview_asset_assigned" if visual_asset else "missing_asset",
+            "video_asset_candidate": video_asset_candidate,
+            "visual_status": (
+                "preview_asset_assigned" if visual_asset
+                else "video_prepared_pending_renderer" if video_asset_candidate
+                else "missing_asset"
+            ),
             "editorial_shot_plan": shot_plan,
             "transition_in": shot_plan["transition_in"],
             "transition_out": shot_plan["transition_out"],
