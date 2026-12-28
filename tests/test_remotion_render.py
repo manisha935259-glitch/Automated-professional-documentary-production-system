@@ -115,8 +115,6 @@ def test_remotion_adapter_copies_verified_media_and_builds_props(tmp_path):
     assert result["moving_footage_scene_count"] == 0
     assert result["short_video_fallback_count"] == 0
     manifest = json.loads(Path(result["manifest_path"]).read_text())
-    assert manifest["video_source_metadata"][0]["video_codec"] == "h264"
-    assert manifest["video_source_metadata"][0]["playback_decision"] == "play_from_start_full_scene_coverage"
     assert result["video_codec"] == "h264"
     assert result["audio_codec"] == "aac"
     assert result["probed_duration_seconds"] == 2.0

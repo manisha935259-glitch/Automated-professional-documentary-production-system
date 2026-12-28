@@ -171,8 +171,8 @@ def test_rejects_caption_text_that_does_not_preserve_source_narration(tmp_path):
     root, timeline, render_output, metadata = create_render_inputs(tmp_path)
     captions = Path(render_output["caption_path"])
     captions.write_text(
-        "1\\n00:00:00,000 --> 00:00:02,000\\nChanged words.\\n\\n"
-        "2\\n00:00:02,000 --> 00:00:03,000\\nBeat two.\\n",
+        "1\n00:00:00,000 --> 00:00:02,000\nChanged words.\n\n"
+        "2\n00:00:02,000 --> 00:00:03,000\nBeat two.\n",
         encoding="utf-8",
     )
     with pytest.raises(QualityCheckError, match="original narration"):
@@ -185,8 +185,8 @@ def test_rejects_caption_timing_that_does_not_match_scene_timeline(tmp_path):
     root, timeline, render_output, metadata = create_render_inputs(tmp_path)
     captions = Path(render_output["caption_path"])
     captions.write_text(
-        "1\\n00:00:00,200 --> 00:00:02,000\\nBeat one.\\n\\n"
-        "2\\n00:00:02,000 --> 00:00:03,000\\nBeat two.\\n",
+        "1\n00:00:00,200 --> 00:00:02,000\nBeat one.\n\n"
+        "2\n00:00:02,000 --> 00:00:03,000\nBeat two.\n",
         encoding="utf-8",
     )
     with pytest.raises(QualityCheckError, match="scene timing"):
