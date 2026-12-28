@@ -39,3 +39,18 @@ This is the first motion-graphics foundation, not a complete Vox/BBC-grade visua
 The Remotion composition reserves separate flex columns for narration title/caption and chart/diagram panels. Text wraps within its own column and cannot pass underneath the side panel. The smoke-render caption is intentionally longer to exercise wrapping.
 
 The Python Remotion adapter now runs ffprobe after rendering and rejects output unless it contains H.264 video and AAC audio, requested dimensions and frame rate, and a duration within one frame (or 250 ms) of the scene timeline. A valid MP4 container signature by itself is no longer treated as a successful render. CI installs FFmpeg, which also supplies ffprobe.
+
+
+## Premium editorial visual system (first implementation)
+
+The Remotion composition now imports a shared design-token module at `remotion/src/editorial.ts`. Its restrained palette uses ink/charcoal foundations, warm off-white type, muted teal as the primary accent, and limited amber for secondary emphasis. Typography, tracking, line-height and motion defaults are centralized rather than scattered across scene styles.
+
+The current composition also includes:
+- Separate text and visual columns, with wrapping constraints to prevent title/panel collisions.
+- Photo treatment with restrained saturation/contrast/brightness and layered dark gradients for legibility.
+- A left-to-right clip-path reveal mask on photographic scenes.
+- A slow, eased image-scale keyframe (subtle push-in) across the scene duration.
+- A consistent chapter marker, scene index and progress rail.
+- Restrained chart/diagram panels and a left-rule caption treatment.
+
+This is the visual foundation, not the complete visual engine. It does not yet provide semantic story-beat selection, multiple reusable mask families, animated map/3D shots, word-level subtitle timing, audio mixing, or shot-by-shot cinematic colour matching. Those remain subsequent implementation milestones. A CI pass is still required before this increment is considered verified.
