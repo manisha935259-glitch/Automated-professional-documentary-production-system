@@ -1,22 +1,26 @@
-# Durable worker queue foundation
+# Durable worker queue and early-stage executor
 
 ## What is implemented
 
 - `app/worker.py` provides a SQLite-backed lease queue for persisted production jobs.
-- Claiming uses `BEGIN IMMEDIATE`, so two worker processes cannot claim the same available job at the same time.
-- A lease has an owner, expiry, heartbeat timestamp and attempt count.
-- Expired leases can be reclaimed after a worker crash.
-- Heartbeats extend only the current, unexpired lease owned by that worker.
-- Release is owner-scoped, so an old worker cannot delete a lease that has already been transferred.
-- `run_once` guarantees lease release even when a handler raises an exception.
-- The queue is created in the same SQLite database used by the application.
+- Claiming uses `BEGIN IMMEDIATE`, preventing two workers from claiming the same available job.
+- Leases have an owner, expiry, heartbeat timestamp and attempt count. The one-job runner renews the lease during long-running handlers.
+- Expired leases can be reclaimed after a worker crash. An interrupted `running` stage is reset to `pending` on recovery while preserving its attempt count.
+- Release is owner-scoped, so an old worker cannot delete a lease transferred to another worker.
+- The worker now executes the implemented early stages:
+  1. Script validation is already completed during JSON intake.
+  2. Scene planning calls the existing validated planner service.
+  3. Research runs the existing heuristic candidate extractor. Its output is explicitly marked unverified; this is not web research or fact verification.
+  4. Asset discovery calls the NASA Image and Video Library adapter, saves provenance, and retains rights-review flags. Partial discovery is recorded as partial.
+- Existing matching outputs are reused when their script fingerprints match, reducing duplicate work after restarts.
+- At the first stage without a real adapter (currently asset preparation), the job is marked `blocked` with `STAGE_EXECUTOR_NOT_IMPLEMENTED`. It is not marked completed.
+- Run the worker with `python -m app.worker`. Keep it running as a separate process alongside the web app.
 
-## Important limitation
+## Deliberate limits
 
-This is queue/lease infrastructure, **not yet an active production worker**. The scene-planning, research and NASA asset-discovery functions exist as separate application services, but their stage executor has not yet been connected to this queue. The command `python -m app.worker` initializes the queue and exits with a clear message instead of pretending to process jobs.
-
-No job is marked complete by the queue itself. Rendering, narration audio, asset preparation, scene assembly and QC are still unimplemented. The next increment must connect real stage adapters, persist each stage transition, and safely recover an interrupted running stage before enabling continuous worker mode.
+The worker does not yet download/prepare assets, create narration audio, build motion graphics or 3D scenes, assemble a timeline, render video, or run final QC. It will stop at the first missing engine. The research stage only extracts candidate claims; authoritative source search and verification remain future work. NASA candidates are not automatically rights-cleared.
 
 ## Tests
 
-`tests/test_worker.py` covers exclusive claims, lease expiry/reclaim, heartbeat ownership, expired heartbeat rejection, release after handler failure, empty queue behavior and lease-duration validation.
+- `tests/test_worker.py`: exclusive claims, lease expiry/reclaim, heartbeat ownership, expired heartbeat rejection, handler-failure release, empty queue and invalid lease duration.
+- `tests/test_worker_execution.py`: execution of supported stages, honest blocking at the first unsupported stage, and recovery of an interrupted stage.
