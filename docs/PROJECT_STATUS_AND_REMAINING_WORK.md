@@ -16,7 +16,8 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | Asset preparation | Preview engine + worker | Bounded NASA preview downloads, URL/SSRF safeguards, MIME/signature checks, SHA-256 cache, JSON manifests | Original media retrieval, item-level rights clearance, proxy/transcode generation |
 | Narration audio | Local Piper adapter + worker | One validated PCM WAV per original beat, exact text preservation, SHA-256 audio manifest, explicit missing-provider block | Voice installation/configuration, word alignment, pronunciation controls, combined mix, loudness/audio QC |
 | Scene assembly | Timeline manifest engine + worker | One scene per beat, exact narration/audio integrity checks, duration-based timeline, deterministic NASA preview matching, visual gaps and rights gates | Semantic art direction, word-aligned captions, motion graphics, rendered transitions and sound mix |
-| Preview rendering | FFmpeg preview renderer + worker | Playable H.264/AAC MP4, still-image Ken Burns motion, SRT sidecar, media checksum checks and explicit missing-visual slates | Full motion graphics, Blender 3D, maps/charts, advanced transitions, music/sound design, final master profiles and QC |
+| Preview rendering | FFmpeg preview renderer + worker | Playable H.264/AAC MP4, still-image Ken Burns motion, SRT sidecar, media checksum checks and explicit missing-visual slates | Full motion graphics, Blender 3D, maps/charts, advanced transitions, music/sound design and final master profiles |
+| Preview QC | FFprobe QC + worker | MP4/container and SHA checks, H.264/AAC streams, duration/resolution/scene count, SRT cue validation, QC report | Black-frame/silence analysis, A/V sync, loudness, safe-area checks, scientific and rights clearance |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
 ## Remaining production systems
@@ -28,12 +29,12 @@ This status distinguishes **foundation code** from **working end-to-end producti
 5. **Visual production** — scene templates, maps/charts/motion graphics, Blender asset selection and scientifically accurate 3D scenes.
 6. **Scene assembly** — a beat-level JSON timeline is implemented; semantic visual direction, word-aligned captions, transitions, sound design, music licensing and compositing remain.
 7. **Rendering** — basic FFmpeg MP4 preview is implemented; Blender 3D, motion graphics, advanced transitions, configurable master profiles, storage and resumable outputs remain.
-8. **Quality control** — missing-media detection, audio/video sync, black-frame/silence checks, subtitle checks, factual/rights gates and final report.
+8. **Quality control** — technical preview QC is implemented for container, codecs, duration, resolution and SRT cues; black-frame/silence, A/V sync, loudness, safe-area, scientific and rights checks remain.
 9. **Operator experience** — one JSON upload, live progress, actionable failure messages, preview review and final export.
 
 ## First-video acceptance gate
 
-A first preview is considered real only when a valid JSON script can pass through automated scene planning, research/evidence capture, asset discovery and preparation, narration audio, scene assembly, render, and QC, producing a playable video file plus a source/rights report and passing automated QC. A scene plan, asset list, timeline manifest, or mocked render does not meet this gate.
+A first preview is considered real only when a valid JSON script can pass through automated scene planning, research/evidence capture, asset discovery and preparation, narration audio, scene assembly, render, and QC, producing a playable video file plus a source/rights report and passing automated preview QC; publication clearance remains a separate gate. A scene plan, asset list, timeline manifest, or mocked render does not meet this gate.
 
 ## Operating rule
 
