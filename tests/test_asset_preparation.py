@@ -147,7 +147,7 @@ def test_manifest_is_written_as_json(tmp_path):
 
 VIDEO_MANIFEST = "https://images-assets.nasa.gov/video/NASA-CLIP-1"
 VIDEO_URL = "https://images-assets.nasa.gov/video/NASA-CLIP-1/NASA-CLIP-1~medium.mp4"
-MP4 = b"\\x00\\x00\\x00\\x18ftypisom" + b"test-video-data"
+MP4 = bytes.fromhex("000000186674797069736f6d") + b"test-video-data"
 
 
 def video_candidate(url=VIDEO_MANIFEST):
