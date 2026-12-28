@@ -106,6 +106,15 @@ def init_db() -> None:
                 script_sha256 TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS production_jobs (
+                id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                script_id TEXT NOT NULL REFERENCES scripts(id),
+                status TEXT NOT NULL,
+                job_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
         # Lightweight forward migration for databases created by earlier prototype commits.
