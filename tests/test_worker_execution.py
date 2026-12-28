@@ -168,3 +168,46 @@ def test_worker_blocks_without_piper_voice_model(tmp_path, monkeypatch):
     assert result["status"] == "blocked"
     assert result["stages"][5]["status"] == "pending"
     assert result["stages"][5]["output"]["blocked_reason"] == "TTS_PROVIDER_NOT_CONFIGURED"
+
+
+def test_asset_preparation_routes_images_and_videos_to_separate_preparers(tmp_path, monkeypatch):
+    import app.worker as worker_module
+
+    project, saved, payload = create_test_job(tmp_path, monkeypatch)
+    job = _job_from_payload(payload)
+    discovery = {
+        "candidates": [
+            {"asset_id": "still-1", "media_type": "image", "preview_url": "https://images-assets.nasa.gov/image/still.jpg"},
+            {"asset_id": "clip-1", "media_type": "video", "source_url": "https://images-assets.nasa.gov/video/clip-1"},
+        ]
+    }
+    with application.connect_db() as connection:
+        connection.execute(
+            "INSERT INTO asset_discovery_runs "
+            "(id, project_id, script_id, status, result_json, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            ("discovery-1", project["id"], saved["id"], "succeeded", json.dumps(discovery), "2026-01-01T00:00:00Z"),
+        )
+
+    routed = {}
+    class FakePreparer:
+        def __init__(self, storage_dir):
+            self.media_type = "image" if "video-cache" not in str(storage_dir) else "video"
+        def prepare(self, candidates):
+            routed[self.media_type] = [item["media_type"] for item in candidates]
+            return {
+                "assets": [], "candidate_count": len(candidates),
+                "prepared_count": 0, "failed_count": 0, "status": "not_started",
+                "warnings": [],
+            }
+
+    monkeypatch.setattr(worker_module, "NASAAssetPreparer", FakePreparer)
+    monkeypatch.setattr(worker_module, "NASAVideoPreparer", FakePreparer)
+    result = worker_module._asset_preparation_output(application, job)
+
+    assert routed == {"image": ["image"], "video": ["video"]}
+    assert result["media_type_counts"] == {"image": 1, "video": 1}
+    assert result["prepared_media_type_counts"] == {"image": 0, "video": 0}
+    manifest = json.loads(__import__("pathlib").Path(result["manifest_path"]).read_text())
+    assert manifest["provider_id"] == "nasa_image_and_video_preparation"
+    assert manifest["assets"] == []
