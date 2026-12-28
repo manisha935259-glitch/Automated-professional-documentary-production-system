@@ -20,6 +20,7 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | Preview QC | FFprobe QC + worker | MP4/container and SHA checks, H.264/AAC streams, duration/resolution/scene count, SRT cue validation, QC report | Black-frame/silence analysis, A/V sync, loudness, safe-area checks, scientific and rights clearance |
 | Editorial graphics | Pillow overlays + FFmpeg compositor | Per-scene chapter marker, required title/scene label, category, keyword chips, progress rail and lower-third composite | Animated diagrams/maps, tracked callouts, kinetic typography, 3D and advanced motion design |
 | Data charts | JSON `show.data.chart` + Pillow | Validated static bar/line chart panels (2–6 points) composited into scene MP4 | Pie/scatter, multi-series, uncertainty bands, animated data transitions and automatic fact sourcing |
+| Process diagrams | JSON `show.data.diagram` + Pillow | Linear 2–5 node flow diagrams with explicit connectors and optional edge labels composited into scene MP4 | Branching diagrams, scientific illustrations, maps, orbital geometry, 3D and animated transitions |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
 ## Remaining production systems
