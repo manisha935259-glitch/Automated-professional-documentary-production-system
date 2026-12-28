@@ -51,3 +51,13 @@ This is an orchestration contract and durable job record, not a running worker s
 - Marks every result `review_required`; it does not assume every NASA-library item is public-domain or cleared for commercial use.
 - `discover_documentary_assets()` runs every distinct beat query, deduplicates asset IDs, and records per-query success/failure instead of hiding provider outages.
 - Does not download media or connect itself to the queued pipeline yet. A later worker will call this adapter, save candidates and record item-level rights/attribution checks before any asset can be used.
+
+
+## Persisted asset-discovery API
+
+- `POST /api/projects/{project_id}/scripts/{script_id}/asset-discovery` runs discovery against the exact saved JSON version.
+- `GET /api/projects/{project_id}/asset-discovery/{run_id}` retrieves the stored result and source fingerprint.
+- The script table now stores a separate SHA-256 fingerprint for the original JSON payload (distinct from the narration-text fingerprint). Discovery refuses records without a matching original-payload fingerprint.
+- Results are stored in `asset_discovery_runs`, including provider status, per-query outcomes, candidate provenance and rights-review flags.
+- The integration tests use a mocked provider; they verify persistence and validation without depending on a live NASA service.
+- This endpoint is callable by a future background worker. It is not yet automatically invoked by JSON intake, and a durable queue/worker is still outstanding.
