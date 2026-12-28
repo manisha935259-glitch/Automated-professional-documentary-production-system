@@ -63,6 +63,15 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
         },
     )
     monkeypatch.setattr(
+        worker_module, "_narration_audio_output",
+        lambda application, job: {
+            "manifest_path": "data/audio/test/audio_manifest.json",
+            "provider_id": "piper_cli", "voice_model": "test.onnx",
+            "beat_count": 1, "narration_preserved": True,
+            "combined_audio_created": False,
+        },
+    )
+    monkeypatch.setattr(
         worker_module, "_asset_preparation_output",
         lambda application, job: {
             "manifest_path": "data/assets/manifests/test.json",
@@ -77,13 +86,15 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
 
     result = application.get_production_job(project["id"], payload["job_id"])
     assert result["status"] == "blocked"
-    assert result["completed_stages"] == 5
+    assert result["completed_stages"] == 6
     assert result["stages"][1]["output"]["analysis_id"] == "analysis-1"
     assert result["stages"][2]["output"]["verification"] == "candidate_extraction_only_unverified"
     assert result["stages"][3]["output"]["candidate_count"] == 2
     assert result["stages"][4]["status"] == "succeeded"
     assert result["stages"][4]["output"]["publication_allowed"] is False
-    assert result["stages"][5]["output"]["blocked_reason"] == "STAGE_EXECUTOR_NOT_IMPLEMENTED"
+    assert result["stages"][5]["status"] == "succeeded"
+    assert result["stages"][5]["output"]["narration_preserved"] is True
+    assert result["stages"][6]["output"]["blocked_reason"] == "STAGE_EXECUTOR_NOT_IMPLEMENTED"
 
 
 def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypatch):
@@ -127,4 +138,5 @@ def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypat
     assert result["stages"][1]["status"] == "succeeded"
     assert result["stages"][1]["attempts"] == 2
     assert result["stages"][4]["status"] == "succeeded"
-    assert result["stages"][5]["status"] == "pending"
+    assert result["stages"][5]["status"] == "succeeded"
+    assert result["stages"][6]["status"] == "pending"
