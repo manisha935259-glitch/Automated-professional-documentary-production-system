@@ -63,7 +63,11 @@ class ProductionJob:
     schema_version: str = "1.0"
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        payload = asdict(self)
+        payload["completed_stages"] = self.completed_stages
+        payload["progress_percent"] = self.progress_percent
+        payload["current_stage"] = self.current_stage
+        return payload
 
     @property
     def completed_stages(self) -> int:
