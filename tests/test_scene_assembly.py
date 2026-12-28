@@ -56,6 +56,19 @@ def make_inputs(tmp_path):
     earth_asset.write_bytes(b"earth-preview")
 
     def audio_entry(beat_id, text, path):
+        import wave
+        with wave.open(str(path), "rb") as wav:
+            frames = wav.getnframes()
+            rate = wav.getframerate()
+            metadata = {
+                "channels": wav.getnchannels(),
+                "sample_width_bytes": wav.getsampwidth(),
+                "sample_rate_hz": rate,
+                "frames": frames,
+                "duration_seconds": round(frames / rate, 3),
+                "size_bytes": path.stat().st_size,
+                "format": "wav_pcm",
+            }
         return {
             "beat_id": beat_id,
             "narration": text,
@@ -63,6 +76,7 @@ def make_inputs(tmp_path):
             "audio": {
                 "path": str(path),
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                **metadata,
             },
         }
 
@@ -211,3 +225,13 @@ def test_prepared_video_is_preserved_as_renderer_gated_candidate(tmp_path):
     assert scene["visual_status"] == "video_ready_for_remotion_preview_ffprobe_gated"
     assert scene["video_asset_candidate"]["rights_status"] == "review_required"
     assert scene["video_asset_candidate"]["usage_status"] == "preview_only_not_cleared_for_publication"
+
+
+
+def test_rejects_audio_manifest_duration_metadata_mismatch(tmp_path):
+    audio_root, asset_root, audio, assets = make_inputs(tmp_path)
+    audio["beats"][0]["audio"]["duration_seconds"] = 99.0
+    with pytest.raises(SceneAssemblyError, match="duration metadata mismatch"):
+        assemble_scene_timeline(
+            sample_script(), audio, assets, audio_root=audio_root, asset_root=asset_root
+        )

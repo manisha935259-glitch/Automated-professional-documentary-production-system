@@ -148,7 +148,17 @@ def assemble_scene_timeline(
         actual_audio = inspect_wav(audio_path)
         if audio_info.get("sha256") != hashlib.sha256(audio_path.read_bytes()).hexdigest():
             raise SceneAssemblyError(f"Beat {beat_id} audio checksum mismatch.")
+        # Cross-check manifest metadata against the WAV header, not just its hash.
+        for field in ("channels", "sample_width_bytes", "sample_rate_hz", "frames", "size_bytes", "format"):
+            if audio_info.get(field) != actual_audio[field]:
+                raise SceneAssemblyError(f"Beat {beat_id} audio {field} metadata mismatch.")
+        try:
+            declared_duration = float(audio_info.get("duration_seconds"))
+        except (TypeError, ValueError) as exc:
+            raise SceneAssemblyError(f"Beat {beat_id} audio duration metadata missing ya invalid hai.") from exc
         duration = float(actual_audio["duration_seconds"])
+        if abs(declared_duration - duration) > 0.001:
+            raise SceneAssemblyError(f"Beat {beat_id} audio duration metadata mismatch.")
         if duration <= 0:
             raise SceneAssemblyError(f"Beat {beat_id} audio duration invalid hai.")
 
