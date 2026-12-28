@@ -47,6 +47,8 @@ percentage.
 progress calculation, failure handling, retry limits, and state validation.
 Unit tests cover these contracts.
 
+On successful JSON intake, the app now creates and persists a queued production job automatically. The script-validation stage is recorded as complete because the importer has already validated the exact JSON; all downstream stages remain pending until their actual engines run. The job can be retrieved through `GET /api/projects/{project_id}/production-jobs/{job_id}`.
+
 This is an orchestration state-machine foundation, not yet a background worker or
 connected production engine. Automatic web research, licensed asset providers,
 audio generation, Blender/Remotion/FFmpeg assembly, rendering, persistence of jobs,
