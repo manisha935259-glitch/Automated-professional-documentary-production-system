@@ -115,22 +115,32 @@ def _select_asset(
         if not candidate_terms or (avoid & candidate_terms):
             continue
 
-        required_score = len(required & candidate_terms) / len(required) if required else 1.0
-        title_score = len(title_terms & title_tokens) / len(title_terms) if title_terms else 1.0
-        keyword_score = len(keywords & candidate_terms) / len(keywords) if keywords else 1.0
-        scene_score = len(scene_terms & candidate_terms) / len(scene_terms) if scene_terms else 1.0
+        # Only score signals actually supplied by the beat. Treating absent
+        # requirements as a perfect match creates a false 65% baseline and can
+        # assign unrelated footage to a scene.
+        signals = (
+            (required, candidate_terms, 0.40),
+            (title_terms, title_tokens, 0.25),
+            (keywords, candidate_terms, 0.20),
+            (scene_terms, candidate_terms, 0.15),
+        )
+        active_weight = sum(weight for desired_terms, _, weight in signals if desired_terms)
+        if active_weight <= 0:
+            continue
+        score = sum(
+            (len(desired_terms & available_terms) / len(desired_terms)) * weight
+            for desired_terms, available_terms, weight in signals
+            if desired_terms
+        ) / active_weight
+        required_score = (
+            len(required & candidate_terms) / len(required) if required else 1.0
+        )
         phrase_bonus = 0.0
         for phrase in (*terms["required"], *terms["title"], *terms["keywords"]):
             normalized = " ".join(token.casefold() for token in re.findall(r"[A-Za-z0-9]+|[\\u0900-\\u097F]+", phrase) if len(token) > 2)
             if normalized and normalized in title:
                 phrase_bonus += 0.04
-        score = (
-            required_score * 0.40
-            + title_score * 0.25
-            + keyword_score * 0.20
-            + scene_score * 0.15
-            + min(0.12, phrase_bonus)
-        )
+        score += min(0.12, phrase_bonus)
         if required and required_score < 0.5:
             score *= 0.55
         asset_id = str(asset.get("asset_id", ""))
