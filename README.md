@@ -57,7 +57,7 @@ pytest -q
 
 GitHub Actions is configured to run the test suite on branch pushes and pull requests.
 
-## Current limits
+## Automatic production pipeline foundation\n\n- `app/production_pipeline.py` defines a nine-stage production job state machine from JSON validation through quality check. It enforces sequential execution, progress, failure blocking, and bounded retries. This is an orchestration contract only; background workers and production engines are not connected yet.\n- Contract and retry behavior are covered by `tests/test_production_pipeline.py`.\n\n## Current limits
 
 - The offline planner uses transparent keyword heuristics; it is not semantic AI and every suggestion requires human review.
 - An optional OpenAI-compatible provider adapter is implemented, but no API key or model is configured by default.
