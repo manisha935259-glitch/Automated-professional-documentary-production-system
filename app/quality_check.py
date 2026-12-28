@@ -126,7 +126,7 @@ def run_preview_quality_check(
 ) -> dict[str, Any]:
     if render_output.get("render_kind") != "preview_only":
         raise QualityCheckError("QC ko preview-only render output chahiye.")
-    if render_output.get("publication_allowed") is not False:
+    if render_output.get("publication_allowed") is not False or timeline.get("publication_allowed") is not False:
         raise QualityCheckError("Preview publication gate false hona chahiye.")
     root = Path(render_root).resolve()
     video = Path(str(render_output.get("video_path", ""))).resolve()
@@ -171,6 +171,13 @@ def run_preview_quality_check(
     scenes = timeline.get("scenes", [])
     if not isinstance(scenes, list) or not scenes:
         raise QualityCheckError("Timeline scenes missing hain.")
+    if int(render_output.get("scene_count", -1)) != len(scenes):
+        raise QualityCheckError("Rendered scene count timeline se match nahi karta.")
+    expected_resolution = str(render_output.get("resolution", ""))
+    if expected_resolution and expected_resolution != f"{width}x{height}":
+        raise QualityCheckError("Rendered resolution manifest se match nahi karti.")
+    if abs(float(render_output.get("duration_seconds", 0)) - duration) > tolerance:
+        raise QualityCheckError("Render manifest duration FFprobe se match nahi karti.")
     srt_result = inspect_srt(captions, len(scenes), duration)
     missing_visuals = int(render_output.get("missing_visual_count", 0))
     if missing_visuals < 0 or missing_visuals > len(scenes):
@@ -178,6 +185,7 @@ def run_preview_quality_check(
     warnings = [
         "Preview-only output hai; final publication approved nahi hai.",
         "NASA preview assets ke item-level rights aur attribution abhi review hone baaki hain.",
+        "Black-frame and silence analysis is not yet part of this QC version.",
     ]
     if missing_visuals:
         warnings.append(f"{missing_visuals} scene(s) mein visual missing tha; neutral slate render hua.")
@@ -197,7 +205,8 @@ def run_preview_quality_check(
         "missing_visual_count": missing_visuals,
         "technical_checks_passed": [
             "mp4_container_signature", "video_sha256", "video_stream", "audio_stream",
-            "h264_aac_codecs", "minimum_resolution", "timeline_duration", "srt_cues",
+            "h264_aac_codecs", "minimum_resolution", "timeline_duration", "scene_count",
+            "render_manifest_consistency", "srt_cues",
         ],
         "publication_allowed": False,
         "warnings": warnings,
