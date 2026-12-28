@@ -32,8 +32,12 @@ export const calculateDocumentaryMetadata = ({ props }: { props: DocumentaryProp
   const fps = props.fps ?? 30;
   return {
     fps,
-    durationInFrames: Math.max(1, Math.ceil(
-      props.scenes.reduce((sum, scene) => sum + Math.max(0.5, scene.duration_seconds), 0) * fps,
+    // Each scene is rendered as its own frame-aligned Sequence below.
+    // Sum the same per-scene frame allocation here; ceil(total seconds) can
+    // truncate the final scenes when several individual scenes round upward.
+    durationInFrames: Math.max(1, props.scenes.reduce(
+      (sum, scene) => sum + Math.max(1, Math.ceil(Math.max(0.5, scene.duration_seconds) * fps)),
+      0,
     )),
   };
 };
