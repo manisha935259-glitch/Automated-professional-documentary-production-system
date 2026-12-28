@@ -268,6 +268,9 @@ def process_production_job(lease: JobLease) -> None:
             complete_stage(job, stage_name, output)
             _save_job(application, job)
         except TTSProviderNotConfigured as exc:
+            stage.status = "pending"
+            stage.started_at = None
+            stage.finished_at = None
             stage.output = {"blocked_reason": "TTS_PROVIDER_NOT_CONFIGURED", "message": str(exc)}
             job.status = "blocked"
             _save_job(application, job)
