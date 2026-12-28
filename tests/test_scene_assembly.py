@@ -77,9 +77,9 @@ def make_inputs(tmp_path):
     assets = {
         "assets": [
             {"asset_id": "moon-1", "title": "Moon crater surface", "description": "Lunar craters",
-             "status": "prepared", "local_path": str(moon_asset), "sha256": "moon-hash"},
+             "status": "prepared", "local_path": str(moon_asset), "sha256": hashlib.sha256(moon_asset.read_bytes()).hexdigest()},
             {"asset_id": "earth-1", "title": "Earth from lunar orbit", "description": "Blue Earth",
-             "status": "prepared", "local_path": str(earth_asset), "sha256": "earth-hash"},
+             "status": "prepared", "local_path": str(earth_asset), "sha256": hashlib.sha256(earth_asset.read_bytes()).hexdigest()},
         ]
     }
     return audio_root, asset_root, audio, assets
@@ -146,7 +146,7 @@ def test_rejects_audio_file_outside_approved_root(tmp_path):
     audio_root, asset_root, audio, assets = make_inputs(tmp_path)
     outside = make_wav(tmp_path / "outside.wav")
     audio["beats"][0]["audio"]["path"] = str(outside)
-    with pytest.raises(SceneAssemblyError, match="outside"):
+    with pytest.raises(SceneAssemblyError, match="bahar"):
         assemble_scene_timeline(
             sample_script(), audio, assets, audio_root=audio_root, asset_root=asset_root
         )
