@@ -54,3 +54,16 @@ The current composition also includes:
 - Restrained chart/diagram panels and a left-rule caption treatment.
 
 This is the visual foundation, not the complete visual engine. It does not yet provide semantic story-beat selection, multiple reusable mask families, animated map/3D shots, word-level subtitle timing, audio mixing, or shot-by-shot cinematic colour matching. Those remain subsequent implementation milestones. A CI pass is still required before this increment is considered verified.
+
+
+## Story-aware editorial shot planning (first rules engine)
+
+Added `app/editorial_shot_planner.py`. For each original beat it reads the existing `show` and `visual` metadata plus narration cues, then records a transparent shot plan:
+- Shot archetype: cinematic observation, scientific detail, data explainer, process explainer, spatial/map candidate, historical context, scientific explainer, or editorial bridge.
+- Narrative role estimate: hook, explanation, contrast, consequence, resolution, or development.
+- Motion preset, mask preset, restrained grade preset and layout.
+- Explicit review flags because rule-based classification is not semantic editorial judgement.
+
+Scene assembly now attaches this plan to every beat without changing narration. The Remotion adapter passes both original beat captions and the shot-plan style into the composition. Remotion applies the selected subtle camera direction, mask direction and neutral/warm/cool restrained photo grade.
+
+This remains a deterministic first pass: it does not yet understand the full documentary arc, detect visual continuity across neighbouring scenes, retrieve video footage, track callouts, or produce genuine animated maps/3D. Those require subsequent dedicated modules. New planner and adapter tests cover the classifications and prop hand-off.
