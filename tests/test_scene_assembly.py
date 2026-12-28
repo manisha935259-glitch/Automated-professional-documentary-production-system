@@ -207,5 +207,8 @@ def test_prepared_video_is_preserved_as_renderer_gated_candidate(tmp_path):
     scene = result["scenes"][0]
     assert scene["visual_asset"] is None
     assert scene["video_asset_candidate"]["asset_id"] == "NASA-MOON-VIDEO"
-    assert scene["video_asset_candidate"]["integration_status"] == "prepared_pending_remotion_video_support"
+    assert scene["video_asset_candidate"]["integration_status"] == "remotion_video_playback_supported_ffprobe_gated"
+    assert scene["visual_status"] == "video_ready_for_remotion_preview_ffprobe_gated"
+    assert scene["video_asset_candidate"]["rights_status"] == "review_required"
+    assert scene["video_asset_candidate"]["usage_status"] == "preview_only_not_cleared_for_publication"
     assert scene["visual_status"] == "video_prepared_pending_renderer"

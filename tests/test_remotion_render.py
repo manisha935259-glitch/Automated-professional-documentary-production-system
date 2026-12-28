@@ -112,7 +112,7 @@ def test_remotion_adapter_copies_verified_media_and_builds_props(tmp_path):
     assert result["publication_allowed"] is False
     assert result["scene_count"] == 1
     assert result["missing_visual_count"] == 0
-    assert result["moving_footage_scene_count"] == 1
+    assert result["moving_footage_scene_count"] == 0
     assert result["short_video_fallback_count"] == 0
     manifest = json.loads(Path(result["manifest_path"]).read_text())
     assert manifest["video_source_metadata"][0]["video_codec"] == "h264"

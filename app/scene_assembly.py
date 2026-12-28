@@ -193,7 +193,7 @@ def assemble_scene_timeline(
                 "sha256": video_selected.get("sha256"),
                 "match_score_percent": video_match_score,
                 "media_type": "video",
-                "integration_status": "prepared_pending_remotion_video_support",
+                "integration_status": "remotion_video_playback_supported_ffprobe_gated",
                 "rights_status": "review_required",
                 "usage_status": "preview_only_not_cleared_for_publication",
             }
@@ -227,7 +227,7 @@ def assemble_scene_timeline(
             "video_asset_candidate": video_asset_candidate,
             "visual_status": (
                 "preview_asset_assigned" if visual_asset
-                else "video_prepared_pending_renderer" if video_asset_candidate
+                else "video_ready_for_remotion_preview_ffprobe_gated" if video_asset_candidate
                 else "missing_asset"
             ),
             "editorial_shot_plan": shot_plan,
@@ -235,7 +235,7 @@ def assemble_scene_timeline(
             "transition_out": shot_plan["transition_out"],
             "review_flags": [
                 "preview_asset_rights_review_required" if visual_asset
-                else "video_asset_pending_renderer_support" if video_asset_candidate
+                else "video_asset_rights_review_required" if video_asset_candidate
                 else "visual_asset_missing",
                 "caption_timing_not_word_aligned",
                 *shot_plan["review_flags"],
