@@ -94,7 +94,7 @@ class SQLiteJobQueue:
                 (job_id, worker_id, expiry, timestamp),
             )
             connection.execute(
-                "UPDATE production_jobs SET status = 'running', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                "UPDATE production_jobs SET status = 'running' WHERE id = ?",
                 (job_id,),
             )
             connection.commit()
