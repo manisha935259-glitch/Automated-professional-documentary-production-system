@@ -203,21 +203,50 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
                 fontSize: width * 0.017, marginBottom: 20, fontWeight: 700,
                 color: editorial.color.paper, overflowWrap: "break-word",
               }}>{scene.diagram.title}</div>
-              {scene.diagram.nodes.map((node, nodeIndex) => (
-                <div key={node.id} style={{
-                  display: "flex", alignItems: "center", gap: 12, marginBottom: 12, minWidth: 0,
-                }}>
-                  <div style={{
-                    flex: "0 0 30px", height: 30, display: "grid", placeItems: "center",
-                    borderRadius: 15, background: editorial.color.tealDeep, color: editorial.color.paper,
-                    fontFamily: editorial.font.mono, fontSize: 13,
-                  }}>{nodeIndex + 1}</div>
-                  <div style={{
-                    minWidth: 0, fontSize: width * 0.013, lineHeight: 1.35,
-                    color: "#DCE3E4", overflowWrap: "anywhere",
-                  }}>{node.label}</div>
-                </div>
-              ))}
+              {scene.diagram.nodes.map((node, nodeIndex) => {
+                const nodeFrame = Math.max(0, frame - nodeIndex * 7);
+                const nodeEntrance = spring({
+                  frame: nodeFrame, fps,
+                  config: { damping: 22, stiffness: 110, mass: 0.72 },
+                });
+                const nodeOpacity = interpolate(nodeEntrance, [0, 1], [0, 1]);
+                const nodeShift = interpolate(nodeEntrance, [0, 1], [12, 0]);
+                const connectorProgress = nodeIndex < scene.diagram!.nodes.length - 1
+                  ? interpolate(frame, [nodeIndex * 7 + 5, nodeIndex * 7 + 15], [0, 1], {
+                    extrapolateLeft: "clamp", extrapolateRight: "clamp",
+                  })
+                  : 0;
+                return (
+                  <div key={node.id} style={{ position: "relative", minWidth: 0 }}>
+                    <div style={{
+                      display: "flex", alignItems: "center", gap: 12, minWidth: 0,
+                      opacity: nodeOpacity, transform: "translateY(" + nodeShift + "px)",
+                    }}>
+                      <div style={{
+                        flex: "0 0 30px", height: 30, display: "grid", placeItems: "center",
+                        borderRadius: 15, background: editorial.color.tealDeep,
+                        border: "1px solid " + editorial.color.teal,
+                        color: editorial.color.paper, fontFamily: editorial.font.mono, fontSize: 13,
+                      }}>{nodeIndex + 1}</div>
+                      <div style={{
+                        minWidth: 0, fontSize: width * 0.013, lineHeight: 1.35,
+                        color: "#DCE3E4", overflowWrap: "anywhere",
+                      }}>{node.label}</div>
+                    </div>
+                    {nodeIndex < scene.diagram!.nodes.length - 1 ? (
+                      <div style={{
+                        position: "relative", marginLeft: 14, height: 13, width: 2,
+                        background: "rgba(119,183,176,.18)", overflow: "hidden",
+                      }}>
+                        <div style={{
+                          width: 2, height: (connectorProgress * 100) + "%",
+                          background: editorial.color.teal,
+                        }} />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           ) : null}
         </div>
