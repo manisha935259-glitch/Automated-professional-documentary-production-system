@@ -423,7 +423,10 @@ def get_production_job(project_id: str, job_id: str) -> dict[str, Any]:
     payload = json.loads(row["job_json"])
     try:
         job = ProductionJob(
-            **{key: value for key, value in payload.items() if key != "stages"},
+            **{
+                key: value for key, value in payload.items()
+                if key not in {"stages", "completed_stages", "progress_percent", "current_stage"}
+            },
             stages=[__import__("app.production_pipeline", fromlist=["StageState"]).StageState(**stage)
                     for stage in payload["stages"]],
         )
