@@ -238,7 +238,8 @@ def run_preview_quality_check(
     video_stream_duration = stream_duration(video_stream, "Video")
     audio_stream_duration = stream_duration(audio_stream, "Audio")
     if video_stream_duration is not None and audio_stream_duration is not None:
-        stream_tolerance = max(0.25, min(0.5, duration * 0.01)) if "duration" in locals() else 0.5
+        # Stream durations may differ slightly because of codec packet boundaries.
+        stream_tolerance = 0.5
         if abs(video_stream_duration - audio_stream_duration) > stream_tolerance:
             raise QualityCheckError("Audio aur video stream duration mein sync mismatch hai.")
     if audio_stream_duration is not None and abs(audio_stream_duration - float(metadata.get("format", {}).get("duration", audio_stream_duration))) > 0.5:

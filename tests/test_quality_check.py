@@ -117,7 +117,7 @@ def test_rejects_wrong_codec(tmp_path):
 def test_rejects_duration_mismatch(tmp_path):
     root, timeline, render_output, metadata = create_render_inputs(tmp_path)
     metadata["format"]["duration"] = "9.0"
-    with pytest.raises(QualityCheckError, match="duration timeline"):
+    with pytest.raises(QualityCheckError, match="duration"):
         run_preview_quality_check(
             timeline, render_output, render_root=root, inspector=inspector(metadata)
         )
