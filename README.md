@@ -57,7 +57,14 @@ pytest -q
 
 GitHub Actions is configured to run the test suite on branch pushes and pull requests.
 
-## Automatic production pipeline foundation\n\n- `app/production_pipeline.py` defines a nine-stage production job state machine from JSON validation through quality check. Every successful JSON intake now automatically creates a persisted queued job; the API returns its ID and `GET /api/projects/{project_id}/production-jobs/{job_id}` retrieves progress. It enforces sequential execution, progress, failure blocking, and bounded retries. Background workers and production engines are not connected yet.\n- Contract and retry behavior are covered by `tests/test_production_pipeline.py`.\n- `app/asset_discovery.py` builds visual search queries from JSON beat metadata and retrieves NASA Image and Video Library candidates with provenance, multi-query aggregation and per-query error reporting; every candidate remains rights-review-required. Persisted run endpoints are `POST /api/projects/{project_id}/scripts/{script_id}/asset-discovery` and `GET /api/projects/{project_id}/asset-discovery/{run_id}`; the original JSON has its own SHA-256 integrity check.\n\n## Current limits
+## Automatic production pipeline foundation\n\n- `app/production_pipeline.py` defines a nine-stage production job state machine from JSON validation through quality check. Every successful JSON intake now automatically creates a persisted queued job; the API returns its ID and `GET /api/projects/{project_id}/production-jobs/{job_id}` retrieves progress. It enforces sequential execution, progress, failure blocking, and bounded retries. Background workers and production engines are not connected yet.\n- Contract and retry behavior are covered by `tests/test_production_pipeline.py`.\n- `app/asset_discovery.py` builds visual search queries from JSON beat metadata and retrieves NASA Image and Video Library candidates with provenance, multi-query aggregation and per-query error reporting; every candidate remains rights-review-required. Persisted run endpoints are `POST /api/projects/{project_id}/scripts/{script_id}/asset-discovery` and `GET /api/projects/{project_id}/asset-discovery/{run_id}`; the original JSON has its own SHA-256 integrity check.\n\n## Durable worker queue foundation
+
+- `app/worker.py` adds atomic SQLite job leases, heartbeats, expiry/reclaim, owner-scoped release and a one-shot handler contract.
+- Tests: `tests/test_worker.py`.
+- This is **queue infrastructure only**, not an active production executor. The CLI intentionally fails closed until real stage adapters and crash recovery are connected; it does not claim or complete production work.
+- Details: `docs/phases/PHASE_03_DURABLE_WORKER_QUEUE.md`.
+
+## Current limits
 
 - The offline planner uses transparent keyword heuristics; it is not semantic AI and every suggestion requires human review.
 - An optional OpenAI-compatible provider adapter is implemented, but no API key or model is configured by default.
