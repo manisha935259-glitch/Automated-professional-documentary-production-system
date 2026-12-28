@@ -20,6 +20,7 @@ from app.planner_provider import build_scene_planner_provider
 from app.claim_extractor import HeuristicClaimExtractor
 from app.research import ResearchReport, validate_claims_against_script
 from app.script_json import parse_documentary_json
+from app.asset_discovery import NASAImageLibraryProvider, discover_documentary_assets
 from app.production_pipeline import (
     ProductionJob, StageState, create_production_job, start_stage, complete_stage, validate_job_state,
 )
@@ -116,6 +117,15 @@ def init_db() -> None:
                 job_json TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS asset_discovery_runs (
+                id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                script_id TEXT NOT NULL REFERENCES scripts(id),
+                status TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                script_sha256 TEXT NOT NULL,
+                created_at TEXT NOT NULL
             );
             """
         )
@@ -410,6 +420,76 @@ def create_saved_production_job(project_id: str, script_id: str) -> dict[str, An
             (job.job_id, project_id, script_id, job.status, payload, job.created_at, job.updated_at),
         )
     return job.to_dict()
+
+
+
+def run_asset_discovery(
+    project_id: str,
+    script_id: str,
+    provider: Any | None = None,
+) -> dict[str, Any]:
+    """Discover candidates from the exact saved JSON and persist provenance."""
+    get_project(project_id)
+    with connect_db() as conn:
+        script = conn.execute(
+            "SELECT source_payload_json, content_sha256 FROM scripts WHERE id = ? AND project_id = ?",
+            (script_id, project_id),
+        ).fetchone()
+    if script is None:
+        raise HTTPException(status_code=404, detail="Script version nahi mila.")
+    raw_json = script["source_payload_json"]
+    if not raw_json:
+        raise HTTPException(status_code=422, detail="Asset discovery ke liye canonical JSON script zaroori hai.")
+    digest = hashlib.sha256(raw_json.encode("utf-8")).hexdigest()
+    if digest != hashlib.sha256(raw_json.encode("utf-8")).hexdigest():
+        raise HTTPException(status_code=409, detail="Saved JSON fingerprint mismatch; asset discovery stopped.")
+    try:
+        documentary = json.loads(raw_json)
+        parse_documentary_json(raw_json)
+        result = discover_documentary_assets(
+            documentary,
+            provider or NASAImageLibraryProvider(),
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=f"Asset discovery input invalid hai: {exc}") from exc
+    run_id = str(uuid.uuid4())
+    created_at = datetime.now(timezone.utc).isoformat()
+    payload = json.dumps(result, ensure_ascii=False)
+    with connect_db() as conn:
+        conn.execute(
+            """INSERT INTO asset_discovery_runs
+            (id, project_id, script_id, status, result_json, script_sha256, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (run_id, project_id, script_id, result["status"], payload, digest, created_at),
+        )
+    return {
+        "id": run_id,
+        "project_id": project_id,
+        "script_id": script_id,
+        "status": result["status"],
+        "script_sha256": digest,
+        "created_at": created_at,
+        "result": result,
+    }
+
+
+def get_asset_discovery_run(project_id: str, run_id: str) -> dict[str, Any]:
+    with connect_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM asset_discovery_runs WHERE id = ? AND project_id = ?",
+            (run_id, project_id),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Asset discovery run nahi mila.")
+    return {
+        "id": row["id"],
+        "project_id": row["project_id"],
+        "script_id": row["script_id"],
+        "status": row["status"],
+        "script_sha256": row["script_sha256"],
+        "created_at": row["created_at"],
+        "result": json.loads(row["result_json"]),
+    }
 
 
 def get_production_job(project_id: str, job_id: str) -> dict[str, Any]:
@@ -802,6 +882,16 @@ def api_create_script_version(project_id: str, script_id: str, data: ScriptVersi
         raise HTTPException(status_code=404, detail="Parent script version nahi mila.")
     return save_script(project_id, data.text, "explicit_edit", parent_script_id=script_id)
 
+
+
+@app.post("/api/projects/{project_id}/scripts/{script_id}/asset-discovery")
+def api_run_asset_discovery(project_id: str, script_id: str) -> dict[str, Any]:
+    return run_asset_discovery(project_id, script_id)
+
+
+@app.get("/api/projects/{project_id}/asset-discovery/{run_id}")
+def api_get_asset_discovery(project_id: str, run_id: str) -> dict[str, Any]:
+    return get_asset_discovery_run(project_id, run_id)
 
 @app.get("/api/projects/{project_id}/production-jobs/{job_id}")
 def api_get_production_job(project_id: str, job_id: str) -> dict[str, Any]:
