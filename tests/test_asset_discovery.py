@@ -84,7 +84,6 @@ def test_nasa_provider_rejects_invalid_query_and_limit():
 
 
 def test_discover_documentary_assets_collects_all_queries_deduplicates_and_reports_partial_failure():
-    from dataclasses import dataclass
     from app.asset_discovery import AssetCandidate, discover_documentary_assets
 
     class Provider:
