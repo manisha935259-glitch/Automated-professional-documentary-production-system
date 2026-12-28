@@ -235,3 +235,71 @@ def test_rejects_audio_manifest_duration_metadata_mismatch(tmp_path):
         assemble_scene_timeline(
             sample_script(), audio, assets, audio_root=audio_root, asset_root=asset_root
         )
+
+def test_asset_matching_prefers_explicit_visual_intent_and_rejects_avoided_content():
+    from app.scene_assembly import _select_asset
+
+    beat = {
+        "visual": {
+            "keywords": ["moon", "crater"],
+            "must": ["lunar surface"],
+            "title_must": ["Moon crater"],
+            "avoid": ["cartoon", "illustration"],
+        },
+        "show": {"scene": "Moon crater closeup"},
+    }
+    assets = [
+        {
+            "asset_id": "generic",
+            "title": "Moon from space",
+            "description": "A view of the Moon.",
+            "status": "prepared",
+            "local_path": "/tmp/generic.jpg",
+        },
+        {
+            "asset_id": "specific",
+            "title": "Moon crater lunar surface",
+            "description": "Real lunar terrain with impact craters.",
+            "status": "prepared",
+            "local_path": "/tmp/specific.jpg",
+        },
+        {
+            "asset_id": "cartoon",
+            "title": "Moon crater cartoon illustration",
+            "description": "Stylized cartoon lunar surface.",
+            "status": "prepared",
+            "local_path": "/tmp/cartoon.jpg",
+        },
+    ]
+
+    selected, score = _select_asset(beat, assets, set())
+
+    assert selected is not None
+    assert selected["asset_id"] == "specific"
+    assert score >= 70
+
+
+def test_asset_matching_returns_no_candidate_when_only_avoided_visual_exists():
+    from app.scene_assembly import _select_asset
+
+    beat = {
+        "visual": {
+            "keywords": ["moon", "crater"],
+            "must": [],
+            "title_must": [],
+            "avoid": ["cartoon"],
+        },
+        "show": {"scene": "Moon crater"},
+    }
+    assets = [{
+        "asset_id": "cartoon",
+        "title": "Moon crater cartoon",
+        "description": "Illustrated lunar surface",
+        "status": "prepared",
+        "local_path": "/tmp/cartoon.jpg",
+    }]
+
+    selected, score = _select_asset(beat, assets, set())
+
+    assert selected is None
+    assert score == 0
