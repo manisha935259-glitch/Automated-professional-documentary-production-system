@@ -154,3 +154,63 @@ class NASAImageLibraryProvider:
             if len(candidates) >= limit:
                 break
         return candidates
+
+
+def discover_documentary_assets(
+    documentary_json: dict[str, Any],
+    provider: AssetDiscoveryProvider,
+    per_query_limit: int = 5,
+) -> dict[str, Any]:
+    """Search every distinct beat query and retain failures instead of hiding gaps."""
+    if per_query_limit < 1 or per_query_limit > 100:
+        raise ValueError("per_query_limit 1 se 100 ke beech honi chahiye.")
+    query_results: list[dict[str, Any]] = []
+    all_candidates: list[dict[str, Any]] = []
+    seen_assets: set[str] = set()
+    for query in build_beat_queries(documentary_json):
+        try:
+            candidates = provider.search(query, limit=per_query_limit)
+            normalized = []
+            for candidate in candidates:
+                item = candidate.to_dict()
+                normalized.append(item)
+                asset_id = item.get("asset_id")
+                if asset_id and asset_id not in seen_assets:
+                    seen_assets.add(asset_id)
+                    all_candidates.append(item)
+            query_results.append({
+                "query": query,
+                "status": "succeeded",
+                "candidate_count": len(normalized),
+                "candidates": normalized,
+                "error": None,
+            })
+        except Exception as exc:
+            query_results.append({
+                "query": query,
+                "status": "failed",
+                "candidate_count": 0,
+                "candidates": [],
+                "error": {
+                    "code": "ASSET_PROVIDER_SEARCH_FAILED",
+                    "message": str(exc)[:1000],
+                },
+            })
+    return {
+        "provider_id": provider.provider_id,
+        "provider_version": getattr(provider, "provider_version", "unknown"),
+        "status": (
+            "not_started" if not query_results
+            else "succeeded" if all(item["status"] == "succeeded" for item in query_results)
+            else "partial" if any(item["status"] == "succeeded" for item in query_results)
+            else "failed"
+        ),
+        "query_count": len(query_results),
+        "candidate_count": len(all_candidates),
+        "queries": query_results,
+        "candidates": all_candidates,
+        "warnings": [
+            "NASA-library results are discovery leads, not automatically rights-cleared assets.",
+            "Verify item-level rights, third-party content and attribution before production use.",
+        ],
+    }
