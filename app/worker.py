@@ -6,6 +6,7 @@ adapter rather than being reported as complete.
 from __future__ import annotations
 
 import json
+import os
 import socket
 import sqlite3
 import time
