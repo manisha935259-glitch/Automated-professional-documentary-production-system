@@ -32,3 +32,10 @@ Remotion is the React-based scene composition and motion-graphics engine. It is 
 ## Important limits
 
 This is the first motion-graphics foundation, not a complete Vox/BBC-grade visual system. It does not yet provide tracked callouts, rich map animations, 3D rendering, per-word captions, licensed music/sound design, or automatic editorial judgement. External media rights remain a separate mandatory gate.
+
+
+## Layout regression and render quality gate
+
+The Remotion composition reserves separate flex columns for narration title/caption and chart/diagram panels. Text wraps within its own column and cannot pass underneath the side panel. The smoke-render caption is intentionally longer to exercise wrapping.
+
+The Python Remotion adapter now runs ffprobe after rendering and rejects output unless it contains H.264 video and AAC audio, requested dimensions and frame rate, and a duration within one frame (or 250 ms) of the scene timeline. A valid MP4 container signature by itself is no longer treated as a successful render. CI installs FFmpeg, which also supplies ffprobe.
