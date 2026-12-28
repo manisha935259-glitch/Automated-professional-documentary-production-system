@@ -77,7 +77,7 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
 
     result = application.get_production_job(project["id"], payload["job_id"])
     assert result["status"] == "blocked"
-    assert result["completed_stages"] == 4
+    assert result["completed_stages"] == 5
     assert result["stages"][1]["output"]["analysis_id"] == "analysis-1"
     assert result["stages"][2]["output"]["verification"] == "candidate_extraction_only_unverified"
     assert result["stages"][3]["output"]["candidate_count"] == 2
