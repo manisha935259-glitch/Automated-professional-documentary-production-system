@@ -1,6 +1,6 @@
 # Project Status and Remaining Work
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 This status distinguishes **foundation code** from **working end-to-end production**. A module or API existing does not mean its stage is automatically executed in a real documentary render.
 
@@ -11,19 +11,19 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | JSON intake | Foundation complete | Canonical JSON validation, exact original-payload preservation, narration extraction from `beats[].text`, payload fingerprint | End-to-end job execution |
 | Script/scene planning | Partial | Strict scene-plan contract, validation, offline fallback, optional provider adapter | Reliable semantic planning at production quality |
 | Research/fact-check | Foundation only | Claim candidate extraction, evidence models, manual evidence APIs | Automated web source search, source reading, claim verification and citation coverage |
-| Production orchestration | Foundation only | Nine-stage state machine, progress, sequential gates, retry/error state, persisted job records | Durable background queue, workers, automatic stage execution |
+| Production orchestration | Worker-integrated foundation | Nine-stage state machine, SQLite lease worker, heartbeat, recovery and stage execution through preview QC | Production-grade distributed queueing, operational controls and retry hardening |
 | Asset discovery | Worker-integrated | NASA Image Library provider, JSON-derived queries, deduplication, partial-failure records, provenance and rights-review flags | Broader provider coverage and automated authoritative source selection |
-| Asset preparation | Preview engine + worker | Bounded NASA preview downloads, URL/SSRF safeguards, MIME/signature checks, SHA-256 cache, JSON manifests | Original media retrieval, item-level rights clearance, proxy/transcode generation |
+| Asset preparation | Preview engine + worker | Bounded NASA image and MP4 preview downloads, URL/SSRF safeguards, MIME/signature checks, SHA-256 cache and JSON manifests | Broader providers, original-media retrieval, item-level rights clearance, proxy/transcode profiles and stronger metadata review |
 | Narration audio | Local Piper adapter + worker | One validated PCM WAV per original beat, exact text preservation, SHA-256 audio manifest, explicit missing-provider block | Voice installation/configuration, word alignment, pronunciation controls, combined mix, loudness/audio QC |
 | Scene assembly | Timeline manifest engine + worker | One scene per beat, exact narration/audio integrity checks, duration-based timeline, deterministic NASA preview matching, visual gaps and rights gates | Semantic art direction, word-aligned captions, motion graphics, rendered transitions and sound mix |
-| Preview rendering | FFmpeg preview renderer + worker | Playable H.264/AAC MP4, still-image Ken Burns motion, SRT sidecar, media checksum checks and explicit missing-visual slates | Full motion graphics, Blender 3D, maps/charts, advanced transitions, music/sound design and final master profiles |
-| Preview QC | FFprobe QC + worker | MP4/container and SHA checks, H.264/AAC streams, duration/resolution/scene count, SRT cue validation, QC report | Black-frame/silence analysis, A/V sync, loudness, safe-area checks, scientific and rights clearance |
+| Preview rendering | Remotion worker integration + FFmpeg fallback | Playable H.264/AAC MP4, Remotion animated titles, chart/diagram panels, restrained image/footage motion, verified media copying, SRT sidecar and render manifest | True overlapping transitions, map engine, tracked callouts, Blender 3D integration, sound mix and final master profiles |
+| Preview QC | FFprobe QC + worker | MP4/container and SHA checks, H.264/AAC streams, audio/video start and duration sync, duration/resolution/scene count, SRT-to-narration/timeline checks, advisory near-black/silence analysis and QC report | Loudness/true-peak analysis, subtitle safe-area checks, scientific review and rights clearance |
 | Editorial graphics | Pillow overlays + FFmpeg compositor | Per-scene chapter marker, required title/scene label, category, keyword chips, progress rail and lower-third composite | Animated diagrams/maps, tracked callouts, kinetic typography, 3D and advanced motion design |
 | Data charts | JSON `show.data.chart` + Pillow | Validated static bar/line chart panels (2–6 points) composited into scene MP4 | Pie/scatter, multi-series, uncertainty bands, animated data transitions and automatic fact sourcing |
-| Process diagrams | JSON `show.data.diagram` + Pillow | Linear 2–5 node flow diagrams with explicit connectors and optional edge labels composited into scene MP4 | Branching diagrams, scientific illustrations, maps, orbital geometry, 3D and animated transitions |
+| Process diagrams | JSON `show.data.diagram` + Pillow/Remotion | Linear 2–5 node diagrams; Remotion now animates node entrances and connectors sequentially | Branching diagrams, scientific illustrations, maps, orbital geometry, 3D and advanced transitions |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
-## Remaining production systems
+## Latest Remotion increment (2026-12-29)\n\n- Added sequential spring-based node entrances and animated connectors to Remotion process diagrams.\n- Expanded the CI smoke input to render a chart scene followed by a three-node process-diagram scene, exercising multi-scene sequencing and both panel types.\n- The change is implemented but awaits its own GitHub Actions verification; do not count it as verified until the new run passes.\n\n## Remaining production systems
 
 1. **Durable worker/queue** — SQLite leases, heartbeat, crash recovery and early-stage execution are implemented; production-grade distributed queueing and retry operations still need hardening.
 2. **Automatic research** — web search provider, source retrieval, source metadata, evidence-to-claim matching, conflict detection and citations.
