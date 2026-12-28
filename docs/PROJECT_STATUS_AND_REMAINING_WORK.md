@@ -18,6 +18,7 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | Scene assembly | Timeline manifest engine + worker | One scene per beat, exact narration/audio integrity checks, duration-based timeline, deterministic NASA preview matching, visual gaps and rights gates | Semantic art direction, word-aligned captions, motion graphics, rendered transitions and sound mix |
 | Preview rendering | FFmpeg preview renderer + worker | Playable H.264/AAC MP4, still-image Ken Burns motion, SRT sidecar, media checksum checks and explicit missing-visual slates | Full motion graphics, Blender 3D, maps/charts, advanced transitions, music/sound design and final master profiles |
 | Preview QC | FFprobe QC + worker | MP4/container and SHA checks, H.264/AAC streams, duration/resolution/scene count, SRT cue validation, QC report | Black-frame/silence analysis, A/V sync, loudness, safe-area checks, scientific and rights clearance |
+| Editorial graphics | Pillow overlays + FFmpeg compositor | Per-scene chapter marker, required title/scene label, category, keyword chips, progress rail and lower-third composite | Animated diagrams/charts/maps, tracked callouts, kinetic typography, 3D and advanced motion design |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
 ## Remaining production systems
