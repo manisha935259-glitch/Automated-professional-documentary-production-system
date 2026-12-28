@@ -236,3 +236,49 @@ def test_real_remotion_render_contains_narration_and_visual(tmp_path):
     assert result["resolution"] == "640x360"
     assert result["probed_duration_seconds"] == pytest.approx(2.0, abs=0.25)
     assert result["missing_visual_count"] == 0
+
+
+def test_remotion_adapter_copies_prepared_mp4_and_passes_video_src(tmp_path):
+    timeline = make_timeline(tmp_path)
+    video_bytes = b"\\x00\\x00\\x00\\x18ftypisom-test-moving-footage"
+    video_path, video_hash = make_file(tmp_path / "assets" / "moon.mp4", video_bytes)
+    timeline["scenes"][0]["video_asset_candidate"] = {
+        "asset_id": "NASA-MOON-CLIP",
+        "path": str(video_path),
+        "sha256": video_hash,
+        "media_type": "video",
+    }
+    calls = []
+    renderer = RemotionPreviewRenderer(
+        project_root=tmp_path / "remotion",
+        npm_executable="npm-test",
+        runner=fake_runner(calls),
+    )
+    result = renderer.render(
+        timeline, tmp_path / "renders",
+        audio_root=tmp_path / "audio", asset_root=tmp_path / "assets",
+    )
+    props = json.loads((tmp_path / "renders" / "remotion_input_props.json").read_text())
+    scene = props["scenes"][0]
+    assert scene["video_src"].startswith("videos/")
+    assert (tmp_path / "renders" / "remotion-public" / scene["video_src"]).read_bytes() == video_bytes
+    assert result["moving_footage_scene_count"] == 1
+    manifest = json.loads(Path(result["manifest_path"]).read_text())
+    assert manifest["moving_footage_scene_count"] == 1
+    assert any(item["kind"] == "Moving footage" for item in manifest["copied_media"])
+
+
+def test_remotion_adapter_rejects_video_checksum_mismatch(tmp_path):
+    timeline = make_timeline(tmp_path)
+    video_path, _ = make_file(tmp_path / "assets" / "clip.mp4", b"\\x00\\x00\\x00\\x18ftypisom-clip")
+    timeline["scenes"][0]["video_asset_candidate"] = {
+        "path": str(video_path), "sha256": "incorrect",
+    }
+    renderer = RemotionPreviewRenderer(
+        project_root=tmp_path / "remotion", runner=fake_runner([]),
+    )
+    with pytest.raises(RenderError, match="checksum mismatch"):
+        renderer.render(
+            timeline, tmp_path / "renders",
+            audio_root=tmp_path / "audio", asset_root=tmp_path / "assets",
+        )
