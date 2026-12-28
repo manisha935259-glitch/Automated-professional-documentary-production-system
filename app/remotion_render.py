@@ -197,6 +197,52 @@ class RemotionPreviewRenderer:
             )
         return cls(project_root=project_root, npm_executable=npm_executable, ffprobe_executable=ffprobe_executable)
 
+    def _probe_source_video(self, path: Path) -> dict[str, Any]:
+        command = [
+            self.ffprobe_executable, "-v", "error", "-show_entries",
+            "format=duration:stream=codec_type,codec_name,width,height,r_frame_rate",
+            "-of", "json", str(path),
+        ]
+        try:
+            result = self.runner(
+                command, capture_output=True, text=True,
+                timeout=min(self.timeout_seconds, 120), check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RenderError("Source video ffprobe timeout ho gaya.") from exc
+        if result.returncode != 0:
+            raise RenderError(
+                "Source video metadata read nahi ho saka: "
+                + (getattr(result, "stderr", "") or "")[-1200:]
+            )
+        try:
+            metadata = json.loads(result.stdout or "{}")
+            streams = metadata["streams"]
+            video = next(item for item in streams if item.get("codec_type") == "video")
+            duration = float(metadata["format"]["duration"])
+            width = int(video["width"])
+            height = int(video["height"])
+            fps = float(Fraction(video["r_frame_rate"]))
+            codec = video["codec_name"]
+        except (KeyError, TypeError, ValueError, StopIteration, ZeroDivisionError) as exc:
+            raise RenderError("Source video mein valid duration/video metadata nahi hai.") from exc
+        if (
+            not math.isfinite(duration) or duration <= 0
+            or width < 320 or height < 180
+            or not math.isfinite(fps) or fps <= 0
+            or codec != "h264"
+        ):
+            raise RenderError(
+                "Source video unsupported hai: H.264, valid duration aur kam se kam 320x180 chahiye."
+            )
+        return {
+            "duration_seconds": round(duration, 3),
+            "width": width,
+            "height": height,
+            "fps": round(fps, 3),
+            "video_codec": codec,
+        }
+
     def render(
         self,
         timeline: dict[str, Any],
@@ -227,6 +273,8 @@ class RemotionPreviewRenderer:
         props_scenes = []
         copied_media = []
         missing_visuals = 0
+        video_source_metadata: list[dict[str, Any]] = []
+        short_video_fallback_count = 0
 
         for index, scene in enumerate(scenes, start=1):
             if not isinstance(scene, dict):
@@ -265,6 +313,23 @@ class RemotionPreviewRenderer:
                     allowed_extensions={".mp4"},
                 )
                 copied_media.append(video_record)
+                source_path = public_root / video_src
+                source_metadata = self._probe_source_video(source_path)
+                source_metadata["scene_id"] = str(scene.get("beat_id") or "scene-" + str(index))
+                source_metadata["public_path"] = video_src
+                required_duration = float(duration)
+                source_metadata["required_scene_duration_seconds"] = round(required_duration, 3)
+                video_source_metadata.append(source_metadata)
+                # Never let Remotion freeze on the final frame of a short clip.
+                # Without an editorially approved loop, use the still-image fallback.
+                if source_metadata["duration_seconds"] + (1.0 / fps) < required_duration:
+                    video_src = None
+                    short_video_fallback_count += 1
+                    source_metadata["playback_decision"] = "still_image_fallback_clip_too_short"
+                else:
+                    source_metadata["playback_decision"] = "play_from_start_full_scene_coverage"
+            if visual is None and video_src is not None:
+                missing_visuals = max(0, missing_visuals - 1)
 
             direction = scene.get("visual_direction", {})
             data = direction.get("data", {}) if isinstance(direction, dict) else {}
@@ -380,6 +445,8 @@ class RemotionPreviewRenderer:
             "scene_count": len(scenes),
             "missing_visual_count": missing_visuals,
             "moving_footage_scene_count": sum(bool(item.get("video_src")) for item in props_scenes),
+            "short_video_fallback_count": short_video_fallback_count,
+            "video_source_metadata": video_source_metadata,
             "copied_media": copied_media,
             "publication_allowed": False,
         }
@@ -393,6 +460,7 @@ class RemotionPreviewRenderer:
             "scene_count": len(scenes),
             "missing_visual_count": missing_visuals,
             "moving_footage_scene_count": sum(bool(item.get("video_src")) for item in props_scenes),
+            "short_video_fallback_count": short_video_fallback_count,
             "duration_seconds": round(duration, 3),
             "probed_duration_seconds": round(format_duration, 3),
             "video_codec": video_stream["codec_name"],

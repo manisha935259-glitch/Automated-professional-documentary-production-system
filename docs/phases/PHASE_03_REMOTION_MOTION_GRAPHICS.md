@@ -76,3 +76,10 @@ Prepared NASA MP4 clips are now copied into the job-scoped Remotion public direc
 The Remotion composition now uses its `Video` component for these backgrounds, muted so the original beat narration remains the audio track. If a scene has both a prepared video and a still image, moving footage takes visual priority; the still image remains the fallback when no clip is available. The existing restrained photo grade, camera-scale animation, directional mask and editorial dark overlay are applied to the footage.
 
 This is the first playback integration, not a complete editorial footage engine. Clips are currently played from their beginning; there is no semantic in/out-point selection, speed ramp, loop strategy, source-audio mix, scene-specific clip trim, optical flow, or automated visual relevance review. Shorter-than-scene source clips need duration-aware handling before production use. All downloaded material remains rights-review-required and preview-only.
+
+
+## Source-video probing and short-clip safety
+
+Before a prepared MP4 is passed to Remotion, the adapter now probes its actual duration, codec, dimensions and frame rate with FFprobe. Only valid H.264 footage at or above 320×180 with a positive duration/frame rate is eligible for playback.
+
+A clip must cover the complete scene duration (with a one-frame tolerance). Shorter clips are not looped automatically because a repeated shot can be an editorially misleading choice; the renderer instead falls back to the scene's still image, if available, and records the decision in the render manifest. Source metadata and the count of short-clip fallbacks are included in the render result. Rights status remains unchanged: preview-only and review-required.

@@ -282,3 +282,69 @@ def test_remotion_adapter_rejects_video_checksum_mismatch(tmp_path):
             timeline, tmp_path / "renders",
             audio_root=tmp_path / "audio", asset_root=tmp_path / "assets",
         )
+
+
+
+def test_short_video_uses_still_image_fallback_instead_of_freezing(tmp_path):
+    timeline = make_timeline(tmp_path)
+    video_path, video_hash = make_file(
+        tmp_path / "assets" / "short.mp4",
+        b"\\x00\\x00\\x00\\x18ftypisom-short-clip",
+    )
+    timeline["scenes"][0]["video_asset_candidate"] = {
+        "path": str(video_path), "sha256": video_hash,
+    }
+    calls = []
+    base_runner = fake_runner(calls)
+    source_probe_count = {"value": 0}
+
+    def short_source_runner(command, **kwargs):
+        if command[0] == "ffprobe":
+            source_probe_count["value"] += 1
+            result = base_runner(command, **kwargs)
+            if source_probe_count["value"] == 1:
+                metadata = json.loads(result.stdout)
+                metadata["format"]["duration"] = "1.0"
+                result.stdout = json.dumps(metadata)
+            return result
+        return base_runner(command, **kwargs)
+
+    renderer = RemotionPreviewRenderer(
+        project_root=tmp_path / "remotion", runner=short_source_runner,
+    )
+    result = renderer.render(
+        timeline, tmp_path / "renders",
+        audio_root=tmp_path / "audio", asset_root=tmp_path / "assets",
+    )
+    props = json.loads((tmp_path / "renders" / "remotion_input_props.json").read_text())
+    manifest = json.loads(Path(result["manifest_path"]).read_text())
+    assert "video_src" not in props["scenes"][0]
+    assert props["scenes"][0]["visual_src"].startswith("assets/")
+    assert result["moving_footage_scene_count"] == 0
+    assert result["short_video_fallback_count"] == 1
+    assert manifest["video_source_metadata"][0]["playback_decision"] == "still_image_fallback_clip_too_short"
+
+
+def test_remotion_adapter_records_valid_source_video_metadata(tmp_path):
+    timeline = make_timeline(tmp_path)
+    video_path, video_hash = make_file(
+        tmp_path / "assets" / "long.mp4",
+        b"\\x00\\x00\\x00\\x18ftypisom-long-clip",
+    )
+    timeline["scenes"][0]["video_asset_candidate"] = {
+        "path": str(video_path), "sha256": video_hash,
+    }
+    renderer = RemotionPreviewRenderer(
+        project_root=tmp_path / "remotion", runner=fake_runner([]),
+    )
+    result = renderer.render(
+        timeline, tmp_path / "renders",
+        audio_root=tmp_path / "audio", asset_root=tmp_path / "assets",
+    )
+    manifest = json.loads(Path(result["manifest_path"]).read_text())
+    source = manifest["video_source_metadata"][0]
+    assert source["video_codec"] == "h264"
+    assert source["width"] == 1280
+    assert source["height"] == 720
+    assert source["duration_seconds"] == 2.0
+    assert source["playback_decision"] == "play_from_start_full_scene_coverage"
