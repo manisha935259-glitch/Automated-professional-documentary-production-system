@@ -28,3 +28,7 @@
 You can keep the same JSON structure and add chart values inside a beat's existing `show.data.chart` object. Supported types are `bar` and `line`; each chart needs a title and 2–6 labelled numeric points. Example and validation rules: see `docs/phases/PHASE_03_DATA_CHARTS.md`.
 
 Only put values in the chart that are supported by your research and sources. The renderer draws the values exactly as supplied; it does not verify scientific claims.
+
+## Downloading the renderer smoke-test sample
+
+The CI workflow retains the real FFmpeg integration-test output as a GitHub Actions artifact named `renderer-smoke-test` for seven days. Open the successful workflow run, scroll to **Artifacts**, and download the ZIP. It contains `renderer-smoke-test.mp4` and its SRT caption sidecar. This is a short technical smoke test, not a finished documentary.
