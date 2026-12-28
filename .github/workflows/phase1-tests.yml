@@ -31,6 +31,21 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
+      - name: Set up Node.js for Remotion
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: remotion/package.json
+      - name: Install Remotion dependencies
+        working-directory: remotion
+        run: npm install --no-audit --no-fund
+      - name: Type-check Remotion compositions
+        working-directory: remotion
+        run: npm run typecheck
+      - name: Render Remotion integration sample
+        working-directory: remotion
+        run: npm run render:smoke
       - name: Check Python syntax
         run: python -m compileall -q app tests
       - name: Run automated tests
@@ -40,7 +55,16 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: renderer-smoke-test
+          name: ffmpeg-renderer-smoke-test
           path: artifacts/renderer-smoke-test/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload Remotion rendered MP4
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: remotion-renderer-smoke-test
+          path: remotion/out/renderer-smoke-test.mp4
           if-no-files-found: warn
           retention-days: 7
