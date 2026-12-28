@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from app.narration_audio import inspect_wav
+from app.editorial_shot_planner import plan_editorial_shot
 from app.script_json import parse_documentary_json
 
 
@@ -172,6 +173,7 @@ def assemble_scene_timeline(
                 "usage_status": "preview_only_not_cleared_for_publication",
             }
 
+        shot_plan = plan_editorial_shot(beat)
         scenes.append({
             "scene_index": index,
             "beat_id": beat_id,
@@ -198,11 +200,13 @@ def assemble_scene_timeline(
             },
             "visual_asset": visual_asset,
             "visual_status": "preview_asset_assigned" if visual_asset else "missing_asset",
-            "transition_in": "cut",
-            "transition_out": "cut",
+            "editorial_shot_plan": shot_plan,
+            "transition_in": shot_plan["transition_in"],
+            "transition_out": shot_plan["transition_out"],
             "review_flags": [
                 "preview_asset_rights_review_required" if visual_asset else "visual_asset_missing",
                 "caption_timing_not_word_aligned",
+                *shot_plan["review_flags"],
             ],
         })
         cursor += duration
@@ -228,7 +232,7 @@ def assemble_scene_timeline(
         "warnings": [
             "This is an editorial timeline manifest, not a rendered video.",
             "NASA preview assets remain rights-review-required and cannot be treated as publication-cleared.",
-            "Visual matching is deterministic keyword overlap and requires later semantic selection improvements.",
+            "Asset-to-beat matching is deterministic keyword overlap; shot treatment is rule-based and requires later semantic selection improvements.",
             "Captions currently use whole-beat text; word-level alignment is not available.",
             "Transitions are placeholders for the future renderer; no visual effects are rendered here.",
         ],
