@@ -39,3 +39,14 @@ This is an orchestration contract and durable job record, not a running worker s
 - No narration rewriting is performed.
 - No asset is considered licensed merely because a search result exists.
 - External API credentials must be supplied privately only when a selected provider actually requires them.
+
+
+## First asset-discovery adapter
+
+`app/asset_discovery.py` adds a NASA Image and Video Library search adapter:
+
+- Builds deterministic search phrases from the JSON beats' `visual.keywords`, `visual.must`, `visual.title_must`, and `show.scene` fields.
+- Searches NASA's public image-library API and normalizes item title, description, date, center, source page and preview URL.
+- Deduplicates queries and NASA asset IDs.
+- Marks every result `review_required`; it does not assume every NASA-library item is public-domain or cleared for commercial use.
+- Does not download media or connect itself to the queued pipeline yet. A later worker will call this adapter, save candidates and record item-level rights/attribution checks before any asset can be used.
