@@ -28,6 +28,7 @@ def make_timeline(tmp_path: Path, *, with_visual: bool = True):
         "scenes": [{
             "beat_id": "beat-1",
             "chapter": "Opening",
+            "start_seconds": 0.0,
             "duration_seconds": 2.0,
             "audio_path": str(audio),
             "audio_sha256": audio_hash,
