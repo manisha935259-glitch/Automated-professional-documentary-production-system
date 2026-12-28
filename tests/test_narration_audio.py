@@ -115,7 +115,7 @@ def test_propagates_piper_failure(tmp_path):
     model.write_bytes(b"model")
     def failed_runner(args, **kwargs):
         return SimpleNamespace(returncode=2, stderr="voice runtime error")
-    item = PiperCLIProvider(model, executable="piper-test", runner=failed_runner)
+    item = PiperCLIProvider(model, executable=sys.executable, runner=failed_runner)
     with pytest.raises(NarrationAudioError, match="voice runtime error"):
         item.synthesize("Hello", tmp_path / "failed.wav")
 
