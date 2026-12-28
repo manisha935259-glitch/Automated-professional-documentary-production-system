@@ -193,3 +193,37 @@ def test_rejects_caption_timing_that_does_not_match_scene_timeline(tmp_path):
         run_preview_quality_check(
             timeline, render_output, render_root=root, inspector=inspector(metadata)
         )
+
+
+def test_ffmpeg_signal_analyzer_parses_black_and_silence_segments(tmp_path):
+    from app.quality_check import FFmpegSignalAnalyzer
+
+    def runner(command, **kwargs):
+        return SimpleNamespace(
+            returncode=0, stdout="",
+            stderr=(
+                "[blackdetect] black_start:1.000 black_end:2.500 black_duration:1.500\n"
+                "[silencedetect] silence_start:3.000\n"
+                "[silencedetect] silence_end:5.250 | silence_duration:2.250\n"
+            ),
+        )
+
+    result = FFmpegSignalAnalyzer(runner=runner).analyze(tmp_path / "preview.mp4")
+    assert result["black_segments"] == [
+        {"start_seconds": 1.0, "end_seconds": 2.5, "duration_seconds": 1.5}
+    ]
+    assert result["silence_segments"] == [
+        {"start_seconds": 3.0, "end_seconds": 5.25, "duration_seconds": 2.25}
+    ]
+
+
+def test_ffmpeg_signal_analyzer_reports_unclosed_trailing_silence(tmp_path):
+    from app.quality_check import FFmpegSignalAnalyzer
+
+    def runner(command, **kwargs):
+        return SimpleNamespace(returncode=0, stdout="", stderr="silence_start:8.000")
+
+    result = FFmpegSignalAnalyzer(runner=runner).analyze(tmp_path / "preview.mp4")
+    assert result["silence_segments"] == [
+        {"start_seconds": 8.0, "end_seconds": None, "duration_seconds": None}
+    ]

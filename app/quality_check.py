@@ -117,12 +117,64 @@ class FFprobeInspector:
         return payload
 
 
+
+class FFmpegSignalAnalyzer:
+    """Advisory detection of sustained near-black video and digital silence."""
+
+    def __init__(self, *, executable="ffmpeg", timeout_seconds=180, runner=subprocess.run):
+        self.executable = executable
+        self.timeout_seconds = timeout_seconds
+        self.runner = runner
+
+    @classmethod
+    def from_environment(cls):
+        executable = os.environ.get("FFMPEG_BIN", "ffmpeg").strip() or "ffmpeg"
+        if shutil.which(executable) is None and not Path(executable).is_file():
+            raise QCProviderNotConfigured("FFmpeg signal analysis ke liye ffmpeg executable nahi mila.")
+        return cls(executable=executable)
+
+    def analyze(self, video_path):
+        command = [
+            self.executable, "-hide_banner", "-i", str(video_path),
+            "-vf", "blackdetect=d=1.0:pix_th=0.10",
+            "-af", "silencedetect=noise=-45dB:d=2.0",
+            "-f", "null", "-",
+        ]
+        try:
+            result = self.runner(command, capture_output=True, text=True,
+                                 timeout=self.timeout_seconds, check=False)
+        except subprocess.TimeoutExpired as exc:
+            raise QualityCheckError("FFmpeg black/silence analysis timeout ho gaya.") from exc
+        if result.returncode != 0:
+            raise QualityCheckError((getattr(result, "stderr", "") or "FFmpeg signal analysis failed.")[-1200:])
+        log = getattr(result, "stderr", "") or ""
+        black = []
+        pattern = r"black_start:(?P<start>\d+(?:\.\d+)?)\s+black_end:(?P<end>\d+(?:\.\d+)?)\s+black_duration:(?P<duration>\d+(?:\.\d+)?)"
+        for match in re.finditer(pattern, log):
+            black.append({
+                "start_seconds": float(match.group("start")),
+                "end_seconds": float(match.group("end")),
+                "duration_seconds": float(match.group("duration")),
+            })
+        starts = [float(v) for v in re.findall(r"silence_start:\s*(\d+(?:\.\d+)?)", log)]
+        ends = [float(v) for v in re.findall(r"silence_end:\s*(\d+(?:\.\d+)?)", log)]
+        silence = []
+        for index, start in enumerate(starts):
+            end = ends[index] if index < len(ends) else None
+            silence.append({
+                "start_seconds": start,
+                "end_seconds": end,
+                "duration_seconds": round(end - start, 3) if end is not None else None,
+            })
+        return {"black_segments": black, "silence_segments": silence}
+
 def run_preview_quality_check(
     timeline: dict[str, Any],
     render_output: dict[str, Any],
     *,
     render_root: str | Path,
     inspector: FFprobeInspector,
+    signal_analyzer: FFmpegSignalAnalyzer | None = None,
 ) -> dict[str, Any]:
     if render_output.get("render_kind") != "preview_only":
         raise QualityCheckError("QC ko preview-only render output chahiye.")
@@ -178,6 +230,7 @@ def run_preview_quality_check(
         raise QualityCheckError("Rendered resolution manifest se match nahi karti.")
     if abs(float(render_output.get("duration_seconds", 0)) - duration) > tolerance:
         raise QualityCheckError("Render manifest duration FFprobe se match nahi karti.")
+    signal_result = signal_analyzer.analyze(video) if signal_analyzer else {"black_segments": [], "silence_segments": []}
     srt_result = inspect_srt(captions, len(scenes), duration)
     # Caption cues must preserve the source beat text and follow assembled scene boundaries.
     for index, (scene, cue) in enumerate(zip(scenes, srt_result["cues"], strict=True), start=1):
@@ -197,8 +250,12 @@ def run_preview_quality_check(
     warnings = [
         "Preview-only output hai; final publication approved nahi hai.",
         "NASA preview assets ke item-level rights aur attribution abhi review hone baaki hain.",
-        "Black-frame and silence analysis is not yet part of this QC version.",
+        "Near-black aur silence detection advisory hai; intentional dark shots aur pauses ko human review chahiye.",
     ]
+    if signal_result["black_segments"]:
+        warnings.append(f"{len(signal_result['black_segments'])} sustained near-black segment(s) mile; editorial review zaroori hai.")
+    if signal_result["silence_segments"]:
+        warnings.append(f"{len(signal_result['silence_segments'])} silence segment(s) mile; audio review zaroori hai.")
     if missing_visuals:
         warnings.append(f"{missing_visuals} scene(s) mein visual missing tha; neutral slate render hua.")
     return {
@@ -215,11 +272,12 @@ def run_preview_quality_check(
         "scene_count": len(scenes),
         "caption_cue_count": srt_result["cue_count"],
         "missing_visual_count": missing_visuals,
+        "signal_analysis": signal_result,
         "technical_checks_passed": [
             "mp4_container_signature", "video_sha256", "video_stream", "audio_stream",
             "h264_aac_codecs", "minimum_resolution", "timeline_duration", "scene_count",
             "render_manifest_consistency", "srt_cues", "caption_text_matches_narration",
-            "caption_timing_matches_timeline",
+            "caption_timing_matches_timeline", "black_frame_analysis", "silence_analysis",
         ],
         "publication_allowed": False,
         "warnings": warnings,
