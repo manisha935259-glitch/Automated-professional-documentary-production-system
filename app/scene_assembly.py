@@ -121,7 +121,7 @@ def _select_asset(
         scene_score = len(scene_terms & candidate_terms) / len(scene_terms) if scene_terms else 1.0
         phrase_bonus = 0.0
         for phrase in (*terms["required"], *terms["title"], *terms["keywords"]):
-            normalized = " ".join(_tokens(phrase))
+            normalized = " ".join(token.casefold() for token in re.findall(r"[A-Za-z0-9]+|[\\u0900-\\u097F]+", phrase) if len(token) > 2)
             if normalized and normalized in title:
                 phrase_bonus += 0.04
         score = (
