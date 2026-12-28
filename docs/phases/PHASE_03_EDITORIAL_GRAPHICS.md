@@ -21,3 +21,10 @@
 - This is a reusable editorial lower-third system, not the complete motion-graphics engine.
 - No animated chart, map, scientific diagram, callout tracking, 3D render or word-level kinetic typography yet.
 - Hindi font rendering depends on an installed font with Devanagari glyph support. Set `DOC_GRAPHICS_FONT` to a suitable licensed font when needed.
+
+
+## Optional data-driven charts
+
+You can keep the same JSON structure and add chart values inside a beat's existing `show.data.chart` object. Supported types are `bar` and `line`; each chart needs a title and 2–6 labelled numeric points. Example and validation rules: see `docs/phases/PHASE_03_DATA_CHARTS.md`.
+
+Only put values in the chart that are supported by your research and sources. The renderer draws the values exactly as supplied; it does not verify scientific claims.
