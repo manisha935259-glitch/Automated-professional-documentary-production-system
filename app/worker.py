@@ -22,6 +22,7 @@ from app.narration_audio import (
 )
 from app.scene_assembly import assemble_scene_timeline, write_timeline_manifest
 from app.video_render import FFmpegPreviewRenderer, RenderProviderNotConfigured
+from app.quality_check import FFprobeInspector, QCProviderNotConfigured, run_preview_quality_check, write_qc_report
 
 
 @dataclass(frozen=True)
@@ -249,6 +250,7 @@ def process_production_job(lease: JobLease) -> None:
         "narration_audio": lambda: _narration_audio_output(application, job),
         "scene_assembly": lambda: _scene_assembly_output(application, job),
         "render": lambda: _render_output(application, job),
+        "quality_check": lambda: _quality_check_output(application, job),
     }
 
     for stage_name in PIPELINE_STAGES:
@@ -271,11 +273,15 @@ def process_production_job(lease: JobLease) -> None:
             output = adapter()
             complete_stage(job, stage_name, output)
             _save_job(application, job)
-        except (TTSProviderNotConfigured, RenderProviderNotConfigured) as exc:
+        except (TTSProviderNotConfigured, RenderProviderNotConfigured, QCProviderNotConfigured) as exc:
             stage.status = "pending"
             stage.started_at = None
             stage.finished_at = None
-            reason = "TTS_PROVIDER_NOT_CONFIGURED" if isinstance(exc, TTSProviderNotConfigured) else "RENDER_PROVIDER_NOT_CONFIGURED"
+            reason = (
+                "TTS_PROVIDER_NOT_CONFIGURED" if isinstance(exc, TTSProviderNotConfigured)
+                else "RENDER_PROVIDER_NOT_CONFIGURED" if isinstance(exc, RenderProviderNotConfigured)
+                else "QC_PROVIDER_NOT_CONFIGURED"
+            )
             stage.output = {"blocked_reason": reason, "message": str(exc)}
             job.status = "blocked"
             _save_job(application, job)
@@ -488,6 +494,39 @@ def _render_output(application, job) -> dict:
         "resolution": result["resolution"],
         "render_kind": result["render_kind"],
         "publication_allowed": result["publication_allowed"],
+    }
+
+
+def _quality_check_output(application, job) -> dict:
+    """Validate the generated MP4 and SRT; rights remain preview-only."""
+    import json as json_module
+    from pathlib import Path
+
+    stages = {stage.name: stage for stage in job.stages}
+    assembly_manifest = stages["scene_assembly"].output.get("manifest_path")
+    if not assembly_manifest:
+        raise RuntimeError("Scene assembly timeline manifest missing hai.")
+    timeline_path = Path(assembly_manifest).resolve()
+    timeline_root = (Path(application.DATA_DIR) / "timelines").resolve()
+    if not timeline_path.is_relative_to(timeline_root) or not timeline_path.is_file():
+        raise RuntimeError("Timeline manifest approved folder mein nahi mila.")
+    timeline = json_module.loads(timeline_path.read_text(encoding="utf-8"))
+    render_output = stages["render"].output
+    inspector = FFprobeInspector.from_environment()
+    render_root = Path(application.DATA_DIR) / "renders" / job.job_id
+    report = run_preview_quality_check(
+        timeline, render_output, render_root=render_root, inspector=inspector
+    )
+    report_path = write_qc_report(
+        report, Path(application.DATA_DIR) / "qc" / job.job_id / "qc_report.json"
+    )
+    return {
+        "report_path": str(report_path),
+        "qc_status": report["status"],
+        "technical_checks_passed": report["technical_checks_passed"],
+        "scene_count": report["scene_count"],
+        "missing_visual_count": report["missing_visual_count"],
+        "publication_allowed": False,
     }
 
 
