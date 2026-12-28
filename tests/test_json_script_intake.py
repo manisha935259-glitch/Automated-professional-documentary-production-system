@@ -57,6 +57,8 @@ def test_json_script_endpoint_extracts_narration_and_keeps_original_payload(tmp_
         )
         assert fetched_job.status_code == 200
         assert fetched_job.json()["script_sha256"] == job["script_sha256"]
+        assert fetched_job.json()["progress_percent"] == 11
+        assert fetched_job.json()["current_stage"] == "scene_planning"
         assert saved["original_text"] == (
             "Raat ke aasman mein ek sawaal hai.\n\n"
             "Hubble ne us sawaal ko samajhne mein madad ki."
