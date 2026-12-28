@@ -56,18 +56,20 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
       ) : (
         <AbsoluteFill style={{ background: "radial-gradient(ellipse at 76% 35%, #17405a 0%, #0b2032 35%, #07111d 75%)" }} />
       )}
-      <AbsoluteFill style={{ padding: (height * 0.075) + "px " + (width * 0.075) + "px", justifyContent: "space-between" }}>
+      <AbsoluteFill style={{ padding: (height * 0.075) + "px " + (width * 0.075) + "px", justifyContent: "space-between", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: width * 0.014, letterSpacing: 4, color: "#a9c2d2" }}>
           <span>{scene.chapter.toUpperCase()}</span>
           <span>{String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}</span>
         </div>
-        <div style={{ maxWidth: width * 0.72, transform: "translateY(" + titleY + "px)", opacity: titleOpacity }}>
-          <div style={{ width: 72, height: 5, backgroundColor: "#5bd0e6", marginBottom: 30 }} />
-          <div style={{ fontSize: width * 0.064, fontWeight: 700, lineHeight: 1.06, textShadow: "0 4px 28px rgba(0,0,0,.4)" }}>{scene.title}</div>
-          {scene.caption ? <div style={{ marginTop: 28, fontSize: width * 0.022, lineHeight: 1.4, color: "#c5d4df", maxWidth: width * 0.6 }}>{scene.caption}</div> : null}
-        </div>
+        {/* Text and visual panel use separate flex columns: no title can sit underneath a chart. */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: width * 0.045, width: "100%", minHeight: height * 0.58 }}>
+          <div style={{ flex: scene.chart || scene.diagram ? "0 1 59%" : "0 1 82%", minWidth: 0, maxWidth: scene.chart || scene.diagram ? "59%" : "82%", transform: "translateY(" + titleY + "px)", opacity: titleOpacity, overflowWrap: "anywhere" }}>
+            <div style={{ width: 72, height: 5, backgroundColor: "#5bd0e6", marginBottom: 30 }} />
+            <div style={{ fontSize: Math.min(width * 0.056, height * 0.105), fontWeight: 700, lineHeight: 1.08, textShadow: "0 4px 28px rgba(0,0,0,.4)", overflowWrap: "break-word" }}>{scene.title}</div>
+            {scene.caption ? <div style={{ marginTop: 26, fontSize: Math.min(width * 0.022, height * 0.038), lineHeight: 1.4, color: "#c5d4df", maxWidth: "100%", overflowWrap: "break-word" }}>{scene.caption}</div> : null}
+          </div>
         {scene.chart ? (
-          <div style={{ position: "absolute", right: width * 0.075, top: height * 0.24, width: width * 0.29, padding: 28, border: "1px solid rgba(255,255,255,.2)", borderRadius: 18, background: "rgba(4,13,22,.78)" }}>
+          <div style={{ flex: "0 0 32%", minWidth: 0, boxSizing: "border-box", padding: width * 0.022, border: "1px solid rgba(255,255,255,.2)", borderRadius: 18, background: "rgba(4,13,22,.82)" }}>
             <div style={{ fontSize: width * 0.018, fontWeight: 700, marginBottom: 20 }}>{scene.chart.title}</div>
             <div style={{ display: "flex", alignItems: "end", gap: 18, height: height * 0.25 }}>
               {scene.chart.points.map((point) => (
