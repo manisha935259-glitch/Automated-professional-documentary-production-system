@@ -4,6 +4,7 @@ import pytest
 from app.asset_discovery import (
     NASAImageLibraryProvider,
     build_beat_queries,
+    discover_documentary_media,
 )
 
 
@@ -118,3 +119,65 @@ def test_discover_documentary_assets_collects_all_queries_deduplicates_and_repor
     assert result["queries"][1]["status"] == "failed"
     assert result["queries"][1]["error"]["code"] == "ASSET_PROVIDER_SEARCH_FAILED"
     assert result["candidates"][0]["license_status"] == "review_required"
+
+
+
+def test_nasa_provider_can_search_video_media_type_and_preserves_preview_thumbnail():
+    def handler(request):
+        assert request.url.params["media_type"] == "video"
+        return httpx.Response(200, json={"collection": {"items": [{
+            "data": [{
+                "nasa_id": "NASA-VIDEO-1",
+                "title": "Earth from orbit video",
+                "description": "Moving footage from orbit.",
+                "media_type": "video",
+                "date_created": "2023-01-01T00:00:00Z",
+                "center": "NASA",
+            }],
+            "links": [{
+                "rel": "preview",
+                "href": "https://images-assets.nasa.gov/video/NASA-VIDEO-1/NASA-VIDEO-1~thumb.jpg",
+            }],
+            "href": "https://images-assets.nasa.gov/video/NASA-VIDEO-1",
+        }]}})
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    results = NASAImageLibraryProvider(client=client, media_type="video").search("Earth orbit", limit=2)
+    client.close()
+    assert len(results) == 1
+    assert results[0].media_type == "video"
+    assert results[0].preview_url.endswith("~thumb.jpg")
+    assert results[0].license_status == "review_required"
+
+
+def test_discover_documentary_media_keeps_image_and_video_results_separate():
+    from app.asset_discovery import AssetCandidate
+
+    class Provider:
+        provider_version = "test"
+        def __init__(self, provider_id, media_type):
+            self.provider_id = provider_id
+            self.media_type = media_type
+        def search(self, query, limit=10):
+            return [AssetCandidate(
+                asset_id=self.media_type + "-1",
+                title=self.media_type + " result",
+                description="candidate",
+                media_type=self.media_type,
+                date_created="2024-01-01",
+                center="NASA",
+                source_url="https://images.nasa.gov/details-" + self.media_type + "-1.html",
+                preview_url=None,
+                credit="NASA",
+            )]
+
+    result = discover_documentary_media(
+        {"beats": [{"visual": {"keywords": ["Earth"]}, "show": {"scene": "Earth from orbit"}}]},
+        image_provider=Provider("test_images", "image"),
+        video_provider=Provider("test_videos", "video"),
+    )
+    assert result["status"] == "succeeded"
+    assert result["media_type_counts"] == {"image": 1, "video": 1}
+    assert len(result["media_results"]["images"]["candidates"]) == 1
+    assert len(result["media_results"]["videos"]["candidates"]) == 1
+    assert {item["media_type"] for item in result["candidates"]} == {"image", "video"}
+    assert any("not yet been downloaded" in warning for warning in result["warnings"])
