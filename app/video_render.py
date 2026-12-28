@@ -189,9 +189,9 @@ class FFmpegPreviewRenderer:
             concat_entries = []
             for path in segment_paths:
                 normalized_path = path.as_posix()
-                if "\'" in normalized_path or "\\n" in normalized_path:
+                if "'" in normalized_path or "\n" in normalized_path:
                     raise RenderError("Temporary render path concat format ke liye supported nahi hai.")
-                concat_entries.append(f"file '{normalized_path}'\\n")
+                concat_entries.append(f"file '{normalized_path}'\n")
             concat_file.write_text("".join(concat_entries), encoding="utf-8")
             final_path = destination / "preview.mp4"
             temporary_output = destination / "preview.partial.mp4"
