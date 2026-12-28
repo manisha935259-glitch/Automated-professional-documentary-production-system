@@ -1,12 +1,13 @@
 import React from "react";
 import {
-  AbsoluteFill, Easing, Img, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig,
+  AbsoluteFill, Audio, Easing, Img, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig,
 } from "remotion";
 
 export type ChartPoint = { label: string; value: number };
 export type DocumentaryScene = {
   id: string; chapter: string; title: string; caption?: string; duration_seconds: number;
   visual_src?: string;
+  audio_src?: string;
   chart?: { title: string; unit?: string; points: ChartPoint[] };
   diagram?: { title: string; nodes: { id: string; label: string }[] };
 };
@@ -46,9 +47,10 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#07111d", color: "#f4f7fb", fontFamily: "Arial, sans-serif" }}>
+      {scene.audio_src ? <Audio src={staticFile(scene.audio_src)} /> : null}
       {scene.visual_src ? (
         <AbsoluteFill>
-          <Img src={scene.visual_src} style={{ width, height, objectFit: "cover", opacity: 0.72 }} />
+          <Img src={staticFile(scene.visual_src)} style={{ width, height, objectFit: "cover", opacity: 0.72 }} />
           <AbsoluteFill style={{ background: "linear-gradient(90deg, rgba(3,9,17,.92), rgba(3,9,17,.28)), linear-gradient(0deg, rgba(3,9,17,.78), transparent 55%)" }} />
         </AbsoluteFill>
       ) : (
