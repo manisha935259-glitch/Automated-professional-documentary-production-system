@@ -10,7 +10,6 @@ import json
 import os
 import shutil
 import subprocess
-import tempfile
 import wave
 from pathlib import Path
 from typing import Any, Callable
@@ -76,11 +75,6 @@ class PiperCLIProvider:
         self.validate_configuration()
         output = Path(destination)
         output.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", suffix=".txt", delete=False
-        ) as text_file:
-            text_file.write(text)
-            text_path = Path(text_file.name)
         temporary_wav = output.with_name(output.stem + ".partial.wav")
         try:
             result = self.runner(
@@ -108,7 +102,6 @@ class PiperCLIProvider:
         except subprocess.TimeoutExpired as exc:
             raise NarrationAudioError("Piper audio generation timeout ho gaya.") from exc
         finally:
-            text_path.unlink(missing_ok=True)
             temporary_wav.unlink(missing_ok=True)
 
 
