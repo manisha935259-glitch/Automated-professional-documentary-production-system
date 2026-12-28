@@ -156,3 +156,86 @@ def test_rejects_non_finite_chart_values(tmp_path):
         assert "finite" in str(exc)
     else:
         raise AssertionError("Non-finite chart values must be rejected")
+
+
+
+def test_renders_explicit_linear_scientific_diagram(tmp_path):
+    scene = {
+        "chapter": "How it works",
+        "visual_direction": {
+            "kind": "diagram",
+            "data": {
+                "diagram": {
+                    "title": "How light becomes an image",
+                    "nodes": [
+                        {"id": "mirror", "label": "Mirror"},
+                        {"id": "sensor", "label": "Sensor"},
+                        {"id": "data", "label": "Image data"},
+                    ],
+                    "edges": [
+                        {"from": "mirror", "to": "sensor", "label": "focused light"},
+                        {"from": "sensor", "to": "data", "label": "signals"},
+                    ],
+                }
+            },
+        },
+    }
+    result = create_scene_overlay(
+        scene, tmp_path / "diagram.png", width=1280, height=720,
+        scene_number=1, total_scenes=1,
+    )
+    assert result["diagram_title"] == "How light becomes an image"
+    assert result["chart_type"] is None
+    with Image.open(tmp_path / "diagram.png") as image:
+        assert image.mode == "RGBA"
+        assert image.getbbox() is not None
+
+
+def test_rejects_diagram_edges_that_do_not_match_node_order(tmp_path):
+    scene = {
+        "visual_direction": {
+            "data": {
+                "diagram": {
+                    "title": "Invalid flow",
+                    "nodes": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+                    "edges": [{"from": "b", "to": "a"}],
+                }
+            }
+        }
+    }
+    try:
+        create_scene_overlay(
+            scene, tmp_path / "invalid.png", width=1280, height=720,
+            scene_number=1, total_scenes=1,
+        )
+    except GraphicOverlayError as exc:
+        assert "order" in str(exc)
+    else:
+        raise AssertionError("Out-of-order diagram edge must be rejected")
+
+
+def test_rejects_chart_and_diagram_in_same_scene(tmp_path):
+    scene = {
+        "visual_direction": {
+            "data": {
+                "chart": {
+                    "type": "bar", "title": "Values",
+                    "points": [{"label": "A", "value": 1}, {"label": "B", "value": 2}],
+                },
+                "diagram": {
+                    "title": "Flow",
+                    "nodes": [{"id": "a", "label": "A"}, {"id": "b", "label": "B"}],
+                    "edges": [{"from": "a", "to": "b"}],
+                },
+            }
+        }
+    }
+    try:
+        create_scene_overlay(
+            scene, tmp_path / "both.png", width=1280, height=720,
+            scene_number=1, total_scenes=1,
+        )
+    except GraphicOverlayError as exc:
+        assert "chart ya diagram" in str(exc)
+    else:
+        raise AssertionError("Only one data panel may be used per scene")
