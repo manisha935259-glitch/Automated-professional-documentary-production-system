@@ -45,6 +45,18 @@ def test_json_script_endpoint_extracts_narration_and_keeps_original_payload(tmp_
         assert saved["source_kind"] == "documentary_json"
         assert saved["beat_count"] == 2
         assert saved["target_seconds"] == 180
+        job = saved["production_job"]
+        assert job["status"] == "queued"
+        assert job["beat_count"] == 2
+        assert job["progress_percent"] == 11
+        assert job["stages"][0]["name"] == "script_validation"
+        assert job["stages"][0]["status"] == "succeeded"
+        assert job["stages"][1]["status"] == "pending"
+        fetched_job = client.get(
+            f"/api/projects/{project['id']}/production-jobs/{job['job_id']}"
+        )
+        assert fetched_job.status_code == 200
+        assert fetched_job.json()["script_sha256"] == job["script_sha256"]
         assert saved["original_text"] == (
             "Raat ke aasman mein ek sawaal hai.\n\n"
             "Hubble ne us sawaal ko samajhne mein madad ki."
