@@ -67,3 +67,11 @@ pytest -q
 ```
 
 GitHub Actions runs syntax checks and the automated test suite on branch pushes and pull requests.
+
+## Remotion motion-graphics engine
+
+A dedicated Remotion/React project now lives in `remotion/`. It provides a reusable scene composition with animated title entrances, beat sequencing, progress rails, optional background imagery, data-driven bar charts and process-diagram panels. Remotion packages are pinned to the same exact version (4.0.551), as required by the upstream project.
+
+Run the Studio with Node.js 22 or newer: change into `remotion/`, run `npm install`, then `npm run studio`. The CI workflow type-checks the composition and renders a real MP4 smoke test. Its output is retained as the `remotion-renderer-smoke-test` artifact for seven days.
+
+**Integration status:** Remotion is added and exercised independently in CI, but the production worker still uses the existing FFmpeg preview adapter. The next step is to connect validated timeline manifests and approved local assets to Remotion props. This is not yet the finished documentary renderer. Blender remains the separate scientific 3D engine; FFmpeg remains useful for media preparation, muxing and final encoding.
