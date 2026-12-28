@@ -12,6 +12,7 @@ import math
 import os
 import shutil
 import subprocess
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable
 
@@ -153,6 +154,7 @@ class RemotionPreviewRenderer:
         *,
         project_root: str | Path,
         npm_executable: str = "npm",
+        ffprobe_executable: str = "ffprobe",
         timeout_seconds: int = 3600,
         runner: Callable[..., Any] = subprocess.run,
     ):
@@ -160,6 +162,7 @@ class RemotionPreviewRenderer:
             raise ValueError("timeout_seconds positive hona chahiye.")
         self.project_root = Path(project_root).resolve()
         self.npm_executable = npm_executable
+        self.ffprobe_executable = ffprobe_executable
         self.timeout_seconds = timeout_seconds
         self.runner = runner
 
@@ -181,13 +184,18 @@ class RemotionPreviewRenderer:
             raise RemotionProviderNotConfigured(
                 "npm nahi mila. Node.js ke saath npm install hona chahiye."
             )
+        ffprobe_executable = os.environ.get("FFPROBE_BIN", "ffprobe").strip() or "ffprobe"
+        if shutil.which(ffprobe_executable) is None:
+            raise RemotionProviderNotConfigured(
+                "ffprobe nahi mila. MP4 audio/video quality check ke liye FFmpeg install karein."
+            )
         package_file = project_root / "package.json"
         remotion_cli = project_root / "node_modules" / ".bin" / "remotion"
         if not package_file.is_file() or not remotion_cli.is_file():
             raise RemotionProviderNotConfigured(
                 "Remotion dependencies install nahi hain. remotion folder mein npm install chalayein."
             )
-        return cls(project_root=project_root, npm_executable=npm_executable)
+        return cls(project_root=project_root, npm_executable=npm_executable, ffprobe_executable=ffprobe_executable)
 
     def render(
         self,
@@ -298,6 +306,40 @@ class RemotionPreviewRenderer:
         if not video_path.is_file() or video_path.stat().st_size < 12 or video_path.read_bytes()[4:8] != b"ftyp":
             raise RenderError("Remotion ne valid MP4 output nahi banaya.")
 
+        # A valid MP4 container alone is not enough: verify real streams and metadata.
+        probe_command = [
+            self.ffprobe_executable, "-v", "error", "-show_entries",
+            "format=duration:stream=codec_type,codec_name,width,height,r_frame_rate",
+            "-of", "json", str(video_path),
+        ]
+        try:
+            probe = self.runner(
+                probe_command, capture_output=True, text=True,
+                timeout=min(self.timeout_seconds, 120), check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RenderError("ffprobe quality check timeout ho gaya.") from exc
+        if probe.returncode != 0:
+            raise RenderError("ffprobe MP4 ko verify nahi kar saka: " + (getattr(probe, "stderr", "") or "")[-1200:])
+        try:
+            metadata = json.loads(probe.stdout or "{}")
+            streams = metadata["streams"]
+            format_duration = float(metadata["format"]["duration"])
+            video_stream = next(item for item in streams if item.get("codec_type") == "video")
+            audio_stream = next(item for item in streams if item.get("codec_type") == "audio")
+            actual_fps = float(Fraction(video_stream["r_frame_rate"]))
+        except (KeyError, TypeError, ValueError, StopIteration, ZeroDivisionError) as exc:
+            raise RenderError("Rendered MP4 mein required video/audio metadata missing hai.") from exc
+        expected_duration = sum(float(scene["duration_seconds"]) for scene in scenes)
+        if video_stream.get("codec_name") != "h264" or audio_stream.get("codec_name") != "aac":
+            raise RenderError("Rendered MP4 mein H.264 video aur AAC narration audio dono hone chahiye.")
+        if video_stream.get("width") != width or video_stream.get("height") != height:
+            raise RenderError("Rendered MP4 resolution requested resolution se match nahi karti.")
+        if abs(actual_fps - fps) > 0.01:
+            raise RenderError("Rendered MP4 frame rate requested FPS se match nahi karti.")
+        if abs(format_duration - expected_duration) > max(0.25, 1.0 / fps):
+            raise RenderError("Rendered MP4 duration timeline se match nahi karti.")
+
         caption_path = destination / "captions.srt"
         caption_path.write_text(build_srt(scenes), encoding="utf-8")
         digest = hashlib.sha256(video_path.read_bytes()).hexdigest()
@@ -311,6 +353,9 @@ class RemotionPreviewRenderer:
             "video_size_bytes": video_path.stat().st_size,
             "resolution": str(width) + "x" + str(height),
             "fps": fps,
+            "video_codec": video_stream["codec_name"],
+            "audio_codec": audio_stream["codec_name"],
+            "probed_duration_seconds": round(format_duration, 3),
             "scene_count": len(scenes),
             "missing_visual_count": missing_visuals,
             "copied_media": copied_media,
@@ -326,6 +371,9 @@ class RemotionPreviewRenderer:
             "scene_count": len(scenes),
             "missing_visual_count": missing_visuals,
             "duration_seconds": round(duration, 3),
+            "probed_duration_seconds": round(format_duration, 3),
+            "video_codec": video_stream["codec_name"],
+            "audio_codec": audio_stream["codec_name"],
             "resolution": str(width) + "x" + str(height),
             "render_kind": "preview_only",
             "publication_allowed": False,
