@@ -183,3 +183,29 @@ def test_persists_timeline_manifest(tmp_path):
     )
     path = write_timeline_manifest(result, tmp_path / "timeline" / "timeline.json")
     assert json.loads(path.read_text(encoding="utf-8"))["scene_count"] == 2
+
+
+def test_prepared_video_is_preserved_as_renderer_gated_candidate(tmp_path):
+    audio_root, asset_root, audio, _ = make_inputs(tmp_path)
+    video_path = asset_root / "video-cache" / "moon.mp4"
+    video_path.parent.mkdir(parents=True, exist_ok=True)
+    video_bytes = b"\\x00\\x00\\x00\\x18ftypisom-test-video"
+    video_path.write_bytes(video_bytes)
+    video_asset = {
+        "asset_id": "NASA-MOON-VIDEO",
+        "title": "Moon surface moving footage",
+        "description": "Moving footage of lunar craters",
+        "media_type": "video",
+        "status": "prepared",
+        "local_path": str(video_path),
+        "sha256": hashlib.sha256(video_bytes).hexdigest(),
+    }
+    result = assemble_scene_timeline(
+        sample_script(), audio, {"assets": [video_asset]},
+        audio_root=audio_root, asset_root=asset_root,
+    )
+    scene = result["scenes"][0]
+    assert scene["visual_asset"] is None
+    assert scene["video_asset_candidate"]["asset_id"] == "NASA-MOON-VIDEO"
+    assert scene["video_asset_candidate"]["integration_status"] == "prepared_pending_remotion_video_support"
+    assert scene["visual_status"] == "video_prepared_pending_renderer"
