@@ -203,6 +203,16 @@ def run_preview_quality_check(
         raise QualityCheckError("MP4 mein video aur audio dono streams honi chahiye.")
     video_stream = video_streams[0]
     audio_stream = audio_streams[0]
+    # Compare stream presentation timestamps when FFprobe provides them.
+    # A modest tolerance accommodates encoder/container time-base rounding.
+    if video_stream.get("start_time") is not None and audio_stream.get("start_time") is not None:
+        try:
+            video_start = float(video_stream["start_time"])
+            audio_start = float(audio_stream["start_time"])
+        except (TypeError, ValueError) as exc:
+            raise QualityCheckError("Audio/video stream start_time metadata invalid hai.") from exc
+        if abs(video_start - audio_start) > 0.25:
+            raise QualityCheckError("Audio aur video stream start-time sync tolerance se bahar hai.")
     if video_stream.get("codec_name") != "h264" or audio_stream.get("codec_name") != "aac":
         raise QualityCheckError("Preview codec H.264 video aur AAC audio hona chahiye.")
     width = int(video_stream.get("width", 0))
@@ -275,7 +285,7 @@ def run_preview_quality_check(
         "signal_analysis": signal_result,
         "technical_checks_passed": [
             "mp4_container_signature", "video_sha256", "video_stream", "audio_stream",
-            "h264_aac_codecs", "minimum_resolution", "timeline_duration", "scene_count",
+            "h264_aac_codecs", "audio_video_start_time_sync", "minimum_resolution", "timeline_duration", "scene_count",
             "render_manifest_consistency", "srt_cues", "caption_text_matches_narration",
             "caption_timing_matches_timeline", "black_frame_analysis", "silence_analysis",
         ],

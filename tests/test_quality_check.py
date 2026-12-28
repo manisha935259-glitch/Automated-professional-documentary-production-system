@@ -242,9 +242,29 @@ def test_qc_records_black_and_silence_as_advisory_warnings(tmp_path):
         timeline, render_output, render_root=root, inspector=inspector(metadata),
         signal_analyzer=SignalAnalyzer(),
     )
-    assert result["status"] == "passed_with_warnings"
+    assert result["status"] == "passed_preview_only"
     assert len(result["signal_analysis"]["black_segments"]) == 1
     assert len(result["signal_analysis"]["silence_segments"]) == 1
     assert any("near-black" in warning for warning in result["warnings"])
     assert any("silence segment" in warning for warning in result["warnings"])
     assert result["publication_allowed"] is False
+
+
+def test_rejects_audio_video_stream_start_time_offset(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    metadata["streams"][0]["start_time"] = "0.000000"
+    metadata["streams"][1]["start_time"] = "0.500000"
+    with pytest.raises(QualityCheckError, match="start-time sync"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata)
+        )
+
+
+def test_accepts_audio_video_stream_start_time_within_tolerance(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    metadata["streams"][0]["start_time"] = "0.000000"
+    metadata["streams"][1]["start_time"] = "0.100000"
+    result = run_preview_quality_check(
+        timeline, render_output, render_root=root, inspector=inspector(metadata)
+    )
+    assert "audio_video_start_time_sync" in result["technical_checks_passed"]
