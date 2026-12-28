@@ -157,11 +157,9 @@ def test_worker_blocks_without_piper_voice_model(tmp_path, monkeypatch):
     import app.worker as worker_module
 
     project, saved, payload = create_test_job(tmp_path, monkeypatch)
+    real_narration_adapter = worker_module._narration_audio_output
     mock_all_stages(monkeypatch)
-    monkeypatch.setattr(
-        worker_module, "_narration_audio_output",
-        worker_module._narration_audio_output,
-    )
+    monkeypatch.setattr(worker_module, "_narration_audio_output", real_narration_adapter)
     monkeypatch.delenv("PIPER_MODEL", raising=False)
 
     process_production_job(JobLease(payload["job_id"], "test-worker", 9999999999, 1))
