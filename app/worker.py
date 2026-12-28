@@ -328,6 +328,7 @@ def _asset_discovery_output(application, job) -> dict:
         return {
             "asset_discovery_run_id": existing["id"],
             "candidate_count": result["result"].get("candidate_count", 0),
+            "media_type_counts": result["result"].get("media_type_counts", {"image": result["result"].get("candidate_count", 0), "video": 0}),
             "discovery_status": result["status"],
             "rights_status": "review_required",
             "reused_existing": True,
@@ -338,6 +339,7 @@ def _asset_discovery_output(application, job) -> dict:
     return {
         "asset_discovery_run_id": result["id"],
         "candidate_count": result["result"].get("candidate_count", 0),
+        "media_type_counts": result["result"].get("media_type_counts", {"image": result["result"].get("candidate_count", 0), "video": 0}),
         "discovery_status": result["status"],
         "rights_status": "review_required",
         "reused_existing": False,
