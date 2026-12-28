@@ -231,6 +231,7 @@ class FFmpegPreviewRenderer:
             "graphics_engine": "editorial_lower_third_v1",
             "graphics_scene_count": len(overlay_manifests),
             "chart_scene_count": sum(item["chart_type"] is not None for item in overlay_manifests),
+            "diagram_scene_count": sum(item["diagram_title"] is not None for item in overlay_manifests),
             "graphics_types": sorted({item["graphic_type"] for item in overlay_manifests}),
             "duration_seconds": round(total_duration, 3),
             "resolution": f"{width}x{height}",
