@@ -105,7 +105,7 @@ def test_rejects_invalid_wav_output(tmp_path):
     def bad_runner(args, **kwargs):
         Path(args[args.index("--output_file") + 1]).write_bytes(b"not wav")
         return SimpleNamespace(returncode=0, stderr="")
-    item = PiperCLIProvider(model, executable="piper-test", runner=bad_runner)
+    item = PiperCLIProvider(model, executable=sys.executable, runner=bad_runner)
     with pytest.raises(NarrationAudioError, match="valid WAV"):
         item.synthesize("Hello", tmp_path / "bad.wav")
 
