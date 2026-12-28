@@ -24,6 +24,14 @@
             "value": 6
           }
         ]
+      },
+      "visual_style": {
+        "motion_preset": "slow_detail_push",
+        "transition_in": "dissolve",
+        "transition_out": "dissolve",
+        "grade_preset": "cool_neutral",
+        "mask_preset": "clean_graphic_reveal",
+        "layout": "split_editorial"
       }
     }
   ],
