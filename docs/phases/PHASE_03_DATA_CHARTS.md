@@ -38,6 +38,10 @@ The original top-level documentary JSON schema is unchanged. A beat may optional
 - The FFmpeg compositor burns that panel into the MP4 alongside the chapter/title lower-third.
 - Render output records how many scenes contained a chart.
 
+## Structured process diagrams
+
+A separate scene may use `show.data.diagram` for a linear process diagram. It requires a title, 2–5 unique node IDs/labels, and one explicit edge connecting each node to the next. Full schema: `docs/phases/PHASE_03_DIAGRAM_GRAPHICS.md`.
+
 ## Current limits
 
 - No pie charts, scatter plots, dual axes, uncertainty bands, logarithmic axes or animated data transitions.
