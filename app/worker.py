@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from app.asset_preparation import NASAAssetPreparer, write_preparation_manifest
+from app.asset_preparation import (NASAAssetPreparer, NASAVideoPreparer, write_preparation_manifest)
 from app.narration_audio import (
     PiperCLIProvider, TTSProviderNotConfigured, synthesize_documentary_beats, write_audio_manifest,
 )
@@ -347,7 +347,7 @@ def _asset_discovery_output(application, job) -> dict:
 
 
 def _asset_preparation_output(application, job) -> dict:
-    """Prepare bounded NASA preview derivatives; rights remain review-required."""
+    """Prepare still previews and real NASA MP4 derivatives separately."""
     import json as json_module
     from pathlib import Path
 
@@ -362,18 +362,46 @@ def _asset_preparation_output(application, job) -> dict:
         raise RuntimeError("Asset discovery ka successful/partial result nahi mila.")
     discovery = json_module.loads(row["result_json"])
     candidates = discovery.get("candidates", [])
+    image_candidates = [item for item in candidates if item.get("media_type", "image") == "image"]
+    video_candidates = [item for item in candidates if item.get("media_type") == "video"]
     storage_root = Path(application.DATA_DIR) / "assets"
-    preparer = NASAAssetPreparer(storage_root / "cache")
-    result = preparer.prepare(candidates)
+    image_result = NASAAssetPreparer(storage_root / "cache").prepare(image_candidates)
+    video_result = NASAVideoPreparer(storage_root / "video-cache").prepare(video_candidates)
+    all_assets = image_result["assets"] + video_result["assets"]
+    prepared = image_result["prepared_count"] + video_result["prepared_count"]
+    failed = image_result["failed_count"] + video_result["failed_count"]
+    total = len(all_assets)
+    combined = {
+        "provider_id": "nasa_image_and_video_preparation",
+        "provider_version": "1.0",
+        "status": (
+            "not_started" if total == 0 else "succeeded" if prepared == total
+            else "partial" if prepared else "failed"
+        ),
+        "candidate_count": total,
+        "prepared_count": prepared,
+        "failed_count": failed,
+        "media_type_counts": {"image": len(image_candidates), "video": len(video_candidates)},
+        "prepared_media_type_counts": {
+            "image": image_result["prepared_count"], "video": video_result["prepared_count"],
+        },
+        "rights_status": "review_required",
+        "publication_allowed": False,
+        "media_results": {"images": image_result, "videos": video_result},
+        "assets": all_assets,
+        "warnings": image_result["warnings"] + video_result["warnings"],
+    }
     manifest_path = storage_root / "manifests" / f"{job.job_id}.json"
-    write_preparation_manifest(result, manifest_path)
+    write_preparation_manifest(combined, manifest_path)
     return {
         "asset_discovery_run_id": row["id"],
         "manifest_path": str(manifest_path),
-        "candidate_count": result["candidate_count"],
-        "prepared_count": result["prepared_count"],
-        "failed_count": result["failed_count"],
-        "preparation_status": result["status"],
+        "candidate_count": total,
+        "prepared_count": prepared,
+        "failed_count": failed,
+        "media_type_counts": combined["media_type_counts"],
+        "prepared_media_type_counts": combined["prepared_media_type_counts"],
+        "preparation_status": combined["status"],
         "rights_status": "review_required",
         "publication_allowed": False,
     }
