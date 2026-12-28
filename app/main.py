@@ -20,7 +20,7 @@ from app.planner_provider import build_scene_planner_provider
 from app.claim_extractor import HeuristicClaimExtractor
 from app.research import ResearchReport, validate_claims_against_script
 from app.script_json import parse_documentary_json
-
+from app.production_pipeline import (\n    ProductionJob, create_production_job, start_stage, complete_stage, validate_job_state,\n)\n
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("DOCUMENTARY_DATA_DIR", APP_DIR.parent / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -371,6 +371,57 @@ def get_analysis(project_id: str, analysis_id: str) -> dict[str, Any]:
     return {"analysis": dict(analysis), "scenes": [dict(row) for row in scenes]}
 
 
+def create_saved_production_job(project_id: str, script_id: str) -> dict[str, Any]:
+    """Create a queued job from the exact saved documentary JSON payload."""
+    with connect_db() as conn:
+        script = conn.execute(
+            "SELECT source_payload_json, content_sha256 FROM scripts WHERE id = ? AND project_id = ?",
+            (script_id, project_id),
+        ).fetchone()
+    if script is None:
+        raise HTTPException(status_code=404, detail="Script version nahi mila.")
+    if not script["source_payload_json"]:
+        raise HTTPException(status_code=422, detail="Production job ke liye canonical JSON script zaroori hai.")
+    try:
+        job = create_production_job(script["source_payload_json"], project_id, script_id)
+        # JSON parsing/fingerprint validation has already succeeded at intake.
+        start_stage(job, "script_validation")
+        complete_stage(job, "script_validation", {"validated": True, "source": "json_intake"})
+        job.status = "queued"
+        validate_job_state(job)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"Production job create nahi hua: {exc}") from exc
+    payload = json.dumps(job.to_dict(), ensure_ascii=False)
+    with connect_db() as conn:
+        conn.execute(
+            """INSERT INTO production_jobs (id, project_id, script_id, status, job_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (job.job_id, project_id, script_id, job.status, payload, job.created_at, job.updated_at),
+        )
+    return job.to_dict()
+
+
+def get_production_job(project_id: str, job_id: str) -> dict[str, Any]:
+    with connect_db() as conn:
+        row = conn.execute(
+            "SELECT * FROM production_jobs WHERE id = ? AND project_id = ?",
+            (job_id, project_id),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Production job nahi mila.")
+    payload = json.loads(row["job_json"])
+    try:
+        job = ProductionJob(
+            **{key: value for key, value in payload.items() if key != "stages"},
+            stages=[__import__("app.production_pipeline", fromlist=["StageState"]).StageState(**stage)
+                    for stage in payload["stages"]],
+        )
+        validate_job_state(job)
+    except (TypeError, ValueError, KeyError) as exc:
+        raise HTTPException(status_code=500, detail="Saved production job state invalid hai.") from exc
+    return job.to_dict()
+
+
 def run_research(project_id: str, script_id: str) -> dict[str, Any]:
     get_project(project_id)
     with connect_db() as conn:
@@ -695,6 +746,7 @@ def api_add_json_script(project_id: str, data: ScriptJSONCreate) -> dict[str, An
     saved["title_from_json"] = parsed.title
     saved["beat_count"] = len(parsed.beats)
     saved["target_seconds"] = parsed.target_seconds
+    saved["production_job"] = create_saved_production_job(project_id, saved["id"])
     return saved
 
 
@@ -735,6 +787,11 @@ def api_create_script_version(project_id: str, script_id: str, data: ScriptVersi
     if exists is None:
         raise HTTPException(status_code=404, detail="Parent script version nahi mila.")
     return save_script(project_id, data.text, "explicit_edit", parent_script_id=script_id)
+
+
+@app.get("/api/projects/{project_id}/production-jobs/{job_id}")
+def api_get_production_job(project_id: str, job_id: str) -> dict[str, Any]:
+    return get_production_job(project_id, job_id)
 
 
 @app.post("/api/projects/{project_id}/analysis")
