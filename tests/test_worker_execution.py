@@ -83,6 +83,17 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
         },
     )
     monkeypatch.setattr(
+        worker_module, "_render_output",
+        lambda application, job: {
+            "video_path": "data/renders/recovered/preview.mp4",
+            "video_sha256": "test-hash", "video_size_bytes": 100,
+            "caption_path": "data/renders/recovered/captions.srt",
+            "scene_count": 1, "missing_visual_count": 0,
+            "duration_seconds": 2.0, "resolution": "1280x720",
+            "render_kind": "preview_only", "publication_allowed": False,
+        },
+    )
+    monkeypatch.setattr(
         worker_module, "_scene_assembly_output",
         lambda application, job: {
             "manifest_path": "data/timelines/test.json",
@@ -118,6 +129,7 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
     assert result["stages"][6]["output"]["render_ready"] is False
     assert result["stages"][7]["status"] == "succeeded"
     assert result["stages"][7]["output"]["render_kind"] == "preview_only"
+    assert result["stages"][8]["status"] == "pending"
     assert result["stages"][8]["output"]["blocked_reason"] == "STAGE_EXECUTOR_NOT_IMPLEMENTED"
 
 
