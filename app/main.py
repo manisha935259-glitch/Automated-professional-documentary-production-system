@@ -914,6 +914,10 @@ def project_page(project_id: str) -> str:
         research_reports = conn.execute(
             "SELECT * FROM research_reports WHERE project_id = ? ORDER BY created_at DESC", (project_id,)
         ).fetchall()
+        production_jobs = conn.execute(
+            "SELECT id, status, created_at, job_json FROM production_jobs WHERE project_id = ? ORDER BY created_at DESC",
+            (project_id,),
+        ).fetchall()
     script_options = "".join(
         f'<option value="{s["id"]}">Version {s["version_number"]}</option>' for s in scripts
     )
@@ -924,6 +928,11 @@ def project_page(project_id: str) -> str:
     research_links = "".join(
         f'<li><a href="/projects/{project_id}/research/{item["id"]}">Research — {html_escape(item["status"])}</a></li>'
         for item in research_reports
+    )
+    production_links = "".join(
+        f'<li>Job {html_escape(item["id"][:8])} — {html_escape(item["status"])} · '
+        f'{json.loads(item["job_json"]).get("stages", [{}])[0].get("status", "pending")} initial validation</li>'
+        for item in production_jobs
     )
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>{html_escape(project["title"])}</title>
@@ -966,7 +975,8 @@ async def web_upload_json_script(project_id: str, file: UploadFile = File(...)) 
     if project["target_duration_seconds"] is None:
         with connect_db() as conn:
             conn.execute("UPDATE projects SET target_duration_seconds = ? WHERE id = ?", (parsed.target_seconds, project_id))
-    save_script(project_id, parsed.narration, "documentary_json", source_payload_json=raw_json)
+    saved = save_script(project_id, parsed.narration, "documentary_json", source_payload_json=raw_json)
+    create_saved_production_job(project_id, saved["id"])
     return RedirectResponse(url=f"/projects/{project_id}", status_code=303)
 
 
