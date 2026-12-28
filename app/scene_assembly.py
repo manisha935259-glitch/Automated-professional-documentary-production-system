@@ -49,29 +49,38 @@ def _safe_child_path(path_value: Any, allowed_root: Path, label: str) -> Path:
 def _tokens(value: str) -> set[str]:
     return {
         token.casefold()
-        for token in re.findall(r"[A-Za-z0-9]+|[\u0900-\u097F]+", value)
+        for token in re.findall(r"[A-Za-z0-9]+|[\\u0900-\\u097F]+", value)
         if len(token) > 2
     }
 
 
-def _beat_terms(beat: dict[str, Any]) -> set[str]:
+def _phrase_values(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value.strip()] if value.strip() else []
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    return []
+
+
+def _beat_visual_terms(beat: dict[str, Any]) -> dict[str, list[str]]:
     visual = beat.get("visual", {})
     show = beat.get("show", {})
-    values: list[str] = []
-    if isinstance(visual, dict):
-        for key in ("keywords", "must", "title_must"):
-            items = visual.get(key, [])
-            if isinstance(items, list):
-                values.extend(str(item) for item in items)
-    if isinstance(show, dict):
-        values.append(str(show.get("scene", "")))
-    return _tokens(" ".join(values))
+    visual = visual if isinstance(visual, dict) else {}
+    show = show if isinstance(show, dict) else {}
+    return {
+        "required": _phrase_values(visual.get("must", [])),
+        "title": _phrase_values(visual.get("title_must", [])),
+        "keywords": _phrase_values(visual.get("keywords", [])),
+        "scene": _phrase_values(show.get("scene", "")),
+        "avoid": _phrase_values(visual.get("avoid", [])),
+    }
 
 
-def _asset_terms(asset: dict[str, Any]) -> set[str]:
-    return _tokens(" ".join(
-        str(asset.get(key, "")) for key in ("title", "description", "asset_id")
-    ))
+def _asset_text(asset: dict[str, Any]) -> tuple[str, str]:
+    return (
+        str(asset.get("title", "")).casefold(),
+        str(asset.get("description", "")).casefold(),
+    )
 
 
 def _select_asset(
@@ -79,26 +88,62 @@ def _select_asset(
     assets: list[dict[str, Any]],
     used_ids: set[str],
 ) -> tuple[dict[str, Any] | None, int]:
-    desired = _beat_terms(beat)
-    ranked: list[tuple[float, dict[str, Any]]] = []
+    """Rank prepared assets using explicit visual intent, title relevance and exclusions.
+
+    This is a deterministic editorial heuristic, not semantic AI. Explicit
+    must/title terms carry more weight than broad scene keywords. Assets that
+    match an explicit avoid term are rejected instead of being assigned.
+    """
+    terms = _beat_visual_terms(beat)
+    required = _tokens(" ".join(terms["required"]))
+    title_terms = _tokens(" ".join(terms["title"]))
+    keywords = _tokens(" ".join(terms["keywords"]))
+    scene_terms = _tokens(" ".join(terms["scene"]))
+    desired = required | title_terms | keywords | scene_terms
+    avoid = _tokens(" ".join(terms["avoid"]))
+    if not desired:
+        return None, 0
+
+    ranked: list[tuple[float, str, dict[str, Any]]] = []
     for asset in assets:
         if asset.get("status") != "prepared" or not asset.get("local_path"):
             continue
-        candidate_terms = _asset_terms(asset)
-        if not desired or not candidate_terms:
+        title, description = _asset_text(asset)
+        title_tokens = _tokens(title)
+        description_tokens = _tokens(description)
+        candidate_terms = title_tokens | description_tokens
+        if not candidate_terms or (avoid & candidate_terms):
             continue
-        overlap = len(desired & candidate_terms)
-        score = overlap / max(1, len(desired))
+
+        required_score = len(required & candidate_terms) / len(required) if required else 1.0
+        title_score = len(title_terms & title_tokens) / len(title_terms) if title_terms else 1.0
+        keyword_score = len(keywords & candidate_terms) / len(keywords) if keywords else 1.0
+        scene_score = len(scene_terms & candidate_terms) / len(scene_terms) if scene_terms else 1.0
+        phrase_bonus = 0.0
+        for phrase in (*terms["required"], *terms["title"], *terms["keywords"]):
+            normalized = " ".join(_tokens(phrase))
+            if normalized and normalized in title:
+                phrase_bonus += 0.04
+        score = (
+            required_score * 0.40
+            + title_score * 0.25
+            + keyword_score * 0.20
+            + scene_score * 0.15
+            + min(0.12, phrase_bonus)
+        )
+        if required and required_score < 0.5:
+            score *= 0.55
         asset_id = str(asset.get("asset_id", ""))
         if asset_id in used_ids:
             score *= 0.55
         if score > 0:
-            ranked.append((score, asset))
+            ranked.append((score, asset_id, asset))
+
     if not ranked:
         return None, 0
-    ranked.sort(key=lambda item: (item[0], str(item[1].get("asset_id", ""))), reverse=True)
-    score, selected = ranked[0]
-    return selected, round(score * 100)
+    ranked.sort(key=lambda item: (-item[0], item[1]))
+    score, _, selected = ranked[0]
+    return selected, min(100, round(score * 100))
 
 
 def assemble_scene_timeline(
