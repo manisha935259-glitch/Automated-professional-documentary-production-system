@@ -1,0 +1,164 @@
+import hashlib
+import json
+import shutil
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from app.quality_check import (
+    FFprobeInspector,
+    QCProviderNotConfigured,
+    QualityCheckError,
+    inspect_srt,
+    run_preview_quality_check,
+)
+from app.video_render import build_srt
+
+
+def create_render_inputs(tmp_path, missing_visuals=0):
+    render_root = tmp_path / "renders" / "job-1"
+    render_root.mkdir(parents=True)
+    video = render_root / "preview.mp4"
+    video.write_bytes(b"\x00\x00\x00\x18ftypisom-preview")
+    captions = render_root / "captions.srt"
+    captions.write_text(
+        build_srt([
+            {"start_seconds": 0.0, "duration_seconds": 2.0, "caption_text": "Beat one."},
+            {"start_seconds": 2.0, "duration_seconds": 1.0, "caption_text": "Beat two."},
+        ]),
+        encoding="utf-8",
+    )
+    timeline = {
+        "timeline_duration_seconds": 3.0,
+        "scenes": [{"beat_id": "one"}, {"beat_id": "two"}],
+        "publication_allowed": False,
+    }
+    render_output = {
+        "video_path": str(video),
+        "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+        "caption_path": str(captions),
+        "render_kind": "preview_only",
+        "publication_allowed": False,
+        "missing_visual_count": missing_visuals,
+        "scene_count": 2,
+        "duration_seconds": 3.0,
+        "resolution": "1280x720",
+    }
+    metadata = {
+        "format": {"duration": "3.0"},
+        "streams": [
+            {"codec_type": "video", "codec_name": "h264", "width": 1280, "height": 720},
+            {"codec_type": "audio", "codec_name": "aac", "sample_rate": "22050"},
+        ],
+    }
+    return render_root, timeline, render_output, metadata
+
+
+def inspector(metadata):
+    def runner(command, **kwargs):
+        return SimpleNamespace(returncode=0, stdout=json.dumps(metadata), stderr="")
+    return FFprobeInspector(executable="ffprobe-test", runner=runner)
+
+
+def test_preview_qc_passes_technical_checks_but_keeps_publication_blocked(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    result = run_preview_quality_check(
+        timeline, render_output, render_root=root, inspector=inspector(metadata)
+    )
+    assert result["status"] == "passed_preview_only"
+    assert result["technical_checks_passed"]
+    assert result["duration_seconds"] == 3.0
+    assert result["resolution"] == "1280x720"
+    assert result["caption_cue_count"] == 2
+    assert result["publication_allowed"] is False
+
+
+def test_missing_visuals_are_reported_as_warning_not_hidden(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path, missing_visuals=1)
+    result = run_preview_quality_check(
+        timeline, render_output, render_root=root, inspector=inspector(metadata)
+    )
+    assert result["status"] == "passed_with_warnings"
+    assert result["missing_visual_count"] == 1
+    assert any("neutral slate" in warning for warning in result["warnings"])
+
+
+def test_rejects_mp4_checksum_mismatch(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    render_output["video_sha256"] = "wrong"
+    with pytest.raises(QualityCheckError, match="checksum mismatch"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata)
+        )
+
+
+def test_rejects_missing_audio_or_video_stream(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    metadata["streams"] = [{"codec_type": "video", "codec_name": "h264", "width": 1280, "height": 720}]
+    with pytest.raises(QualityCheckError, match="video aur audio"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata)
+        )
+
+
+def test_rejects_wrong_codec(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    metadata["streams"][0]["codec_name"] = "mpeg4"
+    with pytest.raises(QualityCheckError, match="H.264"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata)
+        )
+
+
+def test_rejects_duration_mismatch(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    metadata["format"]["duration"] = "9.0"
+    with pytest.raises(QualityCheckError, match="duration timeline"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata)
+        )
+
+
+def test_rejects_srt_cue_count_mismatch(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    render_output["caption_path"] = str(root / "wrong.srt")
+    (root / "wrong.srt").write_text("1\n00:00:00,000 --> 00:00:03,000\nOnly one caption\n", encoding="utf-8")
+    with pytest.raises(QualityCheckError, match="cue count mismatch"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata)
+        )
+
+
+def test_rejects_caption_overlap(tmp_path):
+    path = tmp_path / "overlap.srt"
+    path.write_text(
+        "1\n00:00:00,000 --> 00:00:02,000\nFirst\n\n"
+        "2\n00:00:01,500 --> 00:00:03,000\nSecond\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(QualityCheckError, match="overlap"):
+        inspect_srt(path, 2, 3.0)
+
+
+def test_rejects_caption_past_video_end(tmp_path):
+    path = tmp_path / "late.srt"
+    path.write_text("1\n00:00:00,000 --> 00:00:04,000\nLate\n", encoding="utf-8")
+    with pytest.raises(QualityCheckError, match="aage"):
+        inspect_srt(path, 1, 3.0)
+
+
+def test_blocks_when_ffprobe_is_not_installed(monkeypatch):
+    monkeypatch.delenv("FFPROBE_BIN", raising=False)
+    monkeypatch.setattr(shutil, "which", lambda executable: None)
+    with pytest.raises(QCProviderNotConfigured, match="FFprobe"):
+        FFprobeInspector.from_environment()
+
+
+def test_rejects_non_preview_or_publication_enabled_render(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    render_output["publication_allowed"] = True
+    with pytest.raises(QualityCheckError, match="publication gate"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata)
+        )

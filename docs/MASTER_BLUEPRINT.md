@@ -165,7 +165,20 @@ A simple dashboard showing:
 ### F. Compute and job queue
 Heavy tasks such as 3D rendering, video encoding and visual generation run on a suitable local or cloud computer. The orchestrator queues work and monitors it. An AI API may plan or describe work, but it is not itself the video-rendering machine.
 
-## 4. How independent phases connect
+## 4. Implementation sequence and phase gates
+
+The blueprint is the long-term architecture; implementation is incremental. Keep the central application and shared contracts in this repository. Heavy rendering, external AI, and large media storage may run as separately deployed services, but their code and versioned interfaces can remain in this monorepo.
+
+1. **Phase 1 — Project intake and scene planning:** preserve immutable narration, create and review scene plans, validate exact source offsets, and expose planner status.
+2. **Phase 2 — Research and fact-check:** extract candidate claims, search authoritative sources, capture evidence provenance, and require review for conflicts and unresolved claims.
+3. **Phase 3 — Art direction and asset discovery:** establish channel identity, find candidate footage/models/images, and track rights and attribution before use.
+4. **Phase 4 — Asset preparation and visual engines:** prepare approved media and build maps, charts, motion graphics, compositing, and Blender-based 3D as separate engines.
+5. **Phase 5 — Narration, sound, edit assembly and rendering:** align visuals and sound, assemble timelines, render review copies and masters.
+6. **Phase 6 — Quality control and delivery:** run technical checks, present review reports, and export only after required approvals.
+
+Each phase must have a working, testable output before the next phase is expanded. Do not build every engine simultaneously.
+
+## 5. How independent phases connect
 
 Every engine must publish a small, stable contract:
 
@@ -178,7 +191,7 @@ Every engine must publish a small, stable contract:
 
 A shared project ID and scene ID connect all outputs. One engine must not secretly change another engine's files or rewrite the source narration. Changes to a contract must be versioned and documented.
 
-## 5. Candidate technology (not final decisions)
+## 6. Candidate technology (not final decisions)
 
 Choose tools after small tests rather than committing blindly.
 
@@ -199,7 +212,7 @@ Choose tools after small tests rather than committing blindly.
 
 The final stack must be selected based on capability, reliability, licence, cost, hardware needs and ease of maintenance. Avoid adding a technology unless it solves a defined need.
 
-## 6. Recommended implementation phases
+## 7. Detailed engine rollout within the phase gates
 
 Build and test one phase at a time. Do not attempt the entire system in one large coding step.
 
@@ -218,7 +231,7 @@ Build and test one phase at a time. Do not attempt the entire system in one larg
 
 Each phase must have its own acceptance tests and documented hand-off before the next phase depends on it.
 
-## 7. First prototype acceptance criteria
+## 8. First prototype acceptance criteria
 
 The first working prototype should be deliberately small:
 - Import a short user-written script.
@@ -231,7 +244,7 @@ The first working prototype should be deliberately small:
 
 Do not start with advanced 3D, complex AI agents or a large cloud setup. Prove the complete path with a small project first, then improve quality engine by engine.
 
-## 8. Non-negotiable project rules
+## 9. Non-negotiable project rules
 
 1. Never silently rewrite the user's narration.
 2. Never invent facts, sources, footage or completed work.
@@ -244,7 +257,7 @@ Do not start with advanced 3D, complex AI agents or a large cloud setup. Prove t
 9. Make expensive compute/API tasks visible and controllable.
 10. Do not publish, purchase, or upload content without explicit approval.
 
-## 9. Decisions still to be confirmed
+## 10. Decisions still to be confirmed
 
 These are intentionally open; the blueprint must not pretend they have already been decided:
 - Final narration source: recorded voice, optional TTS, or both.
@@ -257,4 +270,4 @@ These are intentionally open; the blueprint must not pretend they have already b
 
 ---
 
-**Next planning task:** Review this blueprint with the user, resolve the open decisions one at a time, then create detailed phase specifications and interface contracts before implementation begins.
+**Current implementation direction:** Deliver each phase as a tested, documented increment in the central repository. Resolve open production decisions only when the relevant phase requires them; do not block foundational work on decisions that can safely remain configurable.
