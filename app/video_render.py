@@ -156,7 +156,7 @@ class FFmpegPreviewRenderer:
                         f"crop={width}:{height},"
                         f"zoompan=z='min(zoom+0.00035,1.06)':"
                         f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-                        f"d={max(1, round(duration * fps))}:s={width}x{height}:fps={fps},"
+                        f"d=1:s={width}x{height}:fps={fps},"
                         "format=yuv420p"
                     )
                 else:
@@ -186,10 +186,13 @@ class FFmpegPreviewRenderer:
                 total_duration += duration
 
             concat_file = temp_root / "concat.txt"
-            concat_file.write_text(
-                "".join(f"file '{path.as_posix()}'\n" for path in segment_paths),
-                encoding="utf-8",
-            )
+            concat_entries = []
+            for path in segment_paths:
+                normalized_path = path.as_posix()
+                if "\'" in normalized_path or "\\n" in normalized_path:
+                    raise RenderError("Temporary render path concat format ke liye supported nahi hai.")
+                concat_entries.append(f"file '{normalized_path}'\\n")
+            concat_file.write_text("".join(concat_entries), encoding="utf-8")
             final_path = destination / "preview.mp4"
             temporary_output = destination / "preview.partial.mp4"
             concat_command = [
