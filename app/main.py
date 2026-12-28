@@ -457,7 +457,11 @@ def run_asset_discovery(
         result = (
             discover_documentary_assets(documentary, provider)
             if provider is not None
-            else discover_documentary_media(documentary)
+            else discover_documentary_media(
+                documentary,
+                image_provider=NASAImageLibraryProvider(media_type="image"),
+                video_provider=NASAImageLibraryProvider(media_type="video"),
+            )
         )
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=f"Asset discovery input invalid hai: {exc}") from exc
