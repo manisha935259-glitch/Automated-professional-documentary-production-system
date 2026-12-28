@@ -37,6 +37,13 @@ def make_timeline(tmp_path: Path, *, with_visual: bool = True):
             "audio_path": str(audio),
             "audio_sha256": audio_hash,
             "caption_text": "Original narration remains unchanged.",
+            "editorial_shot_plan": {
+                "archetype": "cinematic_observation",
+                "motion_preset": "subtle_dolly",
+                "mask_preset": "soft_directional_reveal",
+                "grade_preset": "cool_neutral",
+                "layout": "full_bleed_editorial",
+            },
             "visual_asset": visual,
             "visual_direction": {
                 "scene": "A telescope in orbit",
@@ -93,6 +100,9 @@ def test_remotion_adapter_copies_verified_media_and_builds_props(tmp_path):
     scene = props["scenes"][0]
     assert scene["id"] == "beat-1"
     assert scene["title"] == "A telescope in orbit"
+    assert scene["caption"] == "Original narration remains unchanged."
+    assert scene["visual_style"]["motion_preset"] == "subtle_dolly"
+    assert scene["visual_style"]["grade_preset"] == "cool_neutral"
     assert scene["audio_src"].startswith("audio/")
     assert scene["visual_src"].startswith("assets/")
     assert (tmp_path / "renders" / "remotion-public" / scene["audio_src"]).is_file()
@@ -107,7 +117,6 @@ def test_remotion_adapter_copies_verified_media_and_builds_props(tmp_path):
     assert len(calls) == 2
     assert calls[1][0][0] == "ffprobe"
     assert Path(result["caption_path"]).read_text().find("Original narration remains unchanged.") >= 0
-    assert len(calls) == 1
     assert "--codec=h264" in calls[0][0]
     assert any(item.startswith("--public-dir=") for item in calls[0][0])
 
