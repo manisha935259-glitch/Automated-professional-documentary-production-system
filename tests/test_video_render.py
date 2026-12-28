@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import shutil
 import wave
 from pathlib import Path
@@ -265,3 +266,11 @@ def test_real_ffmpeg_renders_overlay_and_data_chart(tmp_path):
     assert metadata["format"]["duration"]
     assert any(stream.get("codec_type") == "video" for stream in metadata["streams"])
     assert any(stream.get("codec_type") == "audio" for stream in metadata["streams"])
+
+    # CI can retain this real FFmpeg output as a downloadable Actions artifact.
+    artifact_dir = os.environ.get("DOC_RENDER_TEST_ARTIFACT_DIR")
+    if artifact_dir:
+        destination = Path(artifact_dir)
+        destination.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(result["video_path"], destination / "renderer-smoke-test.mp4")
+        shutil.copy2(result["caption_path"], destination / "renderer-smoke-test.srt")
