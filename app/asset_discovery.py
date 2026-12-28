@@ -80,11 +80,17 @@ def build_beat_queries(documentary_json: dict[str, Any], max_queries: int = 20) 
 
 class NASAImageLibraryProvider:
     provider_id = "nasa_image_and_video_library"
-    provider_version = "1.0"
+    provider_version = "1.1"
 
-    def __init__(self, timeout_seconds: float = 20.0, client: httpx.Client | None = None):
+    def __init__(
+        self, timeout_seconds: float = 20.0, client: httpx.Client | None = None,
+        media_type: str = "image",
+    ):
+        if media_type not in {"image", "video"}:
+            raise ValueError("NASA media_type sirf image ya video ho sakta hai.")
         self.timeout_seconds = timeout_seconds
         self._client = client
+        self.media_type = media_type
 
     def _get_client(self) -> tuple[httpx.Client, bool]:
         if self._client is not None:
@@ -101,7 +107,7 @@ class NASAImageLibraryProvider:
         try:
             response = client.get(
                 NASA_SEARCH_URL,
-                params={"q": query, "media_type": "image", "page_size": limit},
+                params={"q": query, "media_type": self.media_type, "page_size": limit},
             )
             response.raise_for_status()
             payload = response.json()
@@ -121,7 +127,7 @@ class NASAImageLibraryProvider:
             record = data[0]
             asset_id = str(record.get("nasa_id", "")).strip()
             media_type = str(record.get("media_type", "")).strip()
-            if not asset_id or asset_id in seen_ids or media_type != "image":
+            if not asset_id or asset_id in seen_ids or media_type != self.media_type:
                 continue
             seen_ids.add(asset_id)
             links = item.get("links", [])
@@ -212,5 +218,56 @@ def discover_documentary_assets(
         "warnings": [
             "NASA-library results are discovery leads, not automatically rights-cleared assets.",
             "Verify item-level rights, third-party content and attribution before production use.",
+        ],
+    }
+
+
+
+def discover_documentary_media(
+    documentary_json: dict[str, Any],
+    *,
+    image_provider: AssetDiscoveryProvider | None = None,
+    video_provider: AssetDiscoveryProvider | None = None,
+    per_query_limit: int = 5,
+) -> dict[str, Any]:
+    """Discover both still images and moving footage; keep each provider's result visible."""
+    image_result = discover_documentary_assets(
+        documentary_json, image_provider or NASAImageLibraryProvider(media_type="image"),
+        per_query_limit=per_query_limit,
+    )
+    video_result = discover_documentary_assets(
+        documentary_json, video_provider or NASAImageLibraryProvider(media_type="video"),
+        per_query_limit=per_query_limit,
+    )
+    combined: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for media_result in (image_result, video_result):
+        for candidate in media_result["candidates"]:
+            identity = (str(candidate.get("media_type")), str(candidate.get("asset_id")))
+            if identity not in seen:
+                seen.add(identity)
+                combined.append(candidate)
+    statuses = (image_result["status"], video_result["status"])
+    successful = sum(status in {"succeeded", "partial"} for status in statuses)
+    return {
+        "provider_id": "nasa_image_and_video_library",
+        "provider_version": "1.1",
+        "status": (
+            "not_started" if all(status == "not_started" for status in statuses)
+            else "succeeded" if all(status == "succeeded" for status in statuses)
+            else "partial" if successful else "failed"
+        ),
+        "query_count": image_result["query_count"] + video_result["query_count"],
+        "candidate_count": len(combined),
+        "media_type_counts": {
+            "image": sum(item.get("media_type") == "image" for item in combined),
+            "video": sum(item.get("media_type") == "video" for item in combined),
+        },
+        "media_results": {"images": image_result, "videos": video_result},
+        "candidates": combined,
+        "warnings": [
+            "Video candidates are discovery records only; moving footage has not yet been downloaded or transcoded.",
+            "NASA catalogue records can contain third-party material; verify item-level rights, attribution and usage terms.",
+            "NASA preview thumbnails are not the video footage itself.",
         ],
     }
