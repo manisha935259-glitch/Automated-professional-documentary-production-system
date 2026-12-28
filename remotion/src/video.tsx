@@ -67,13 +67,16 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
     { extrapolateRight: "clamp" });
   const panY = interpolate(frame, [0, sceneFrames], motionPreset === "slow_detail_push"
     ? [0.8, -0.8] : [0, 0], { extrapolateRight: "clamp" });
-  const transitionFrames = Math.min(Math.round(fps * 0.35), Math.floor(sceneFrames / 3));
+  const transitionFrames = sceneFrames >= 3
+    ? Math.min(Math.round(fps * 0.35), Math.floor(sceneFrames / 3)) : 0;
   const fadeIn = scene.visual_style?.transition_in === "dissolve";
   const fadeOut = scene.visual_style?.transition_out === "dissolve";
-  const transitionOpacity = interpolate(frame,
-    [0, Math.max(1, transitionFrames), Math.max(1, sceneFrames - transitionFrames), sceneFrames],
+  // The current sequential renderer fades through the background; it does not
+  // claim a true overlapping cross-dissolve between two footage clips.
+  const transitionOpacity = transitionFrames > 0 ? interpolate(frame,
+    [0, transitionFrames, sceneFrames - transitionFrames, sceneFrames],
     [fadeIn ? 0 : 1, 1, 1, fadeOut ? 0 : 1],
-    { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) : 1;
   const gradePreset = scene.visual_style?.grade_preset ?? "neutral_documentary";
   const photoFilter = gradePreset === "warm_neutral"
     ? "saturate(.82) sepia(.08) contrast(1.06) brightness(.8)"
