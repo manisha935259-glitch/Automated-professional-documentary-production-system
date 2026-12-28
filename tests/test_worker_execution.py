@@ -72,6 +72,17 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
         },
     )
     monkeypatch.setattr(
+        worker_module, "_render_output",
+        lambda application, job: {
+            "video_path": "data/renders/test/preview.mp4",
+            "video_sha256": "test-hash", "video_size_bytes": 100,
+            "caption_path": "data/renders/test/captions.srt",
+            "scene_count": 1, "missing_visual_count": 0,
+            "duration_seconds": 2.0, "resolution": "1280x720",
+            "render_kind": "preview_only", "publication_allowed": False,
+        },
+    )
+    monkeypatch.setattr(
         worker_module, "_scene_assembly_output",
         lambda application, job: {
             "manifest_path": "data/timelines/test.json",
@@ -95,7 +106,7 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
 
     result = application.get_production_job(project["id"], payload["job_id"])
     assert result["status"] == "blocked"
-    assert result["completed_stages"] == 7
+    assert result["completed_stages"] == 8
     assert result["stages"][1]["output"]["analysis_id"] == "analysis-1"
     assert result["stages"][2]["output"]["verification"] == "candidate_extraction_only_unverified"
     assert result["stages"][3]["output"]["candidate_count"] == 2
@@ -105,7 +116,9 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
     assert result["stages"][5]["output"]["narration_preserved"] is True
     assert result["stages"][6]["status"] == "succeeded"
     assert result["stages"][6]["output"]["render_ready"] is False
-    assert result["stages"][7]["output"]["blocked_reason"] == "STAGE_EXECUTOR_NOT_IMPLEMENTED"
+    assert result["stages"][7]["status"] == "succeeded"
+    assert result["stages"][7]["output"]["render_kind"] == "preview_only"
+    assert result["stages"][8]["output"]["blocked_reason"] == "STAGE_EXECUTOR_NOT_IMPLEMENTED"
 
 
 def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypatch):
@@ -169,4 +182,5 @@ def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypat
     assert result["stages"][4]["status"] == "succeeded"
     assert result["stages"][5]["status"] == "succeeded"
     assert result["stages"][6]["status"] == "succeeded"
-    assert result["stages"][7]["status"] == "pending"
+    assert result["stages"][7]["status"] == "succeeded"
+    assert result["stages"][8]["status"] == "pending"
