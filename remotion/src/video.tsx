@@ -171,19 +171,33 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
                 color: editorial.color.paper, overflowWrap: "break-word",
               }}>{scene.chart.title}</div>
               <div style={{ display: "flex", alignItems: "end", gap: width * 0.012, height: height * 0.23 }}>
-                {scene.chart.points.map((point) => (
-                  <div key={point.label} style={{
-                    flex: 1, minWidth: 0, height: "100%", display: "flex",
-                    flexDirection: "column", justifyContent: "end", alignItems: "center", gap: 9,
-                  }}>
-                    <div style={{
-                      width: "100%", height: Math.max(2, (point.value / max) * 82 * progress) + "%",
-                      background: "linear-gradient(180deg,#8CBDB5,#477D7A)",
-                      borderRadius: "4px 4px 1px 1px",
-                    }} />
-                    <div style={{ fontSize: width * 0.011, color: editorial.color.muted }}>{point.label}</div>
-                  </div>
-                ))}
+                {scene.chart.points.map((point, pointIndex) => {
+                  const barEntrance = spring({
+                    frame: Math.max(0, frame - pointIndex * 5), fps,
+                    config: { damping: 24, stiffness: 88, mass: 0.82 },
+                  });
+                  const barProgress = interpolate(barEntrance, [0, 1], [0, 1]);
+                  const barHeight = Math.max(2, (point.value / max) * 82 * progress * barProgress);
+                  return (
+                    <div key={point.label} style={{
+                      flex: 1, minWidth: 0, height: "100%", display: "flex",
+                      flexDirection: "column", justifyContent: "end", alignItems: "center", gap: 9,
+                      opacity: interpolate(barEntrance, [0, 1], [0.35, 1]),
+                    }}>
+                      <div style={{
+                        width: "100%", height: barHeight + "%", minHeight: 2,
+                        background: "linear-gradient(180deg,#A7C9C2 0%,#477D7A 100%)",
+                        borderTop: "1px solid rgba(241,238,230,.55)",
+                        borderRadius: "2px 2px 0 0",
+                        boxShadow: "0 0 18px rgba(119,183,176,.10)",
+                      }} />
+                      <div style={{
+                        fontSize: width * 0.011, color: editorial.color.muted,
+                        fontFamily: editorial.font.mono, fontVariantNumeric: "tabular-nums",
+                      }}>{point.label}</div>
+                    </div>
+                  );
+                })}
               </div>
               {scene.chart.unit ? <div style={{
                 marginTop: 14, fontSize: width * 0.01, color: editorial.color.mutedDark,
