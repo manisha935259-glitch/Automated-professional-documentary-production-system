@@ -1,5 +1,9 @@
 import hashlib
 import json
+import math
+import os
+import struct
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -176,3 +180,50 @@ def test_remotion_adapter_rejects_publication_enabled_timeline(tmp_path):
             audio_root=tmp_path / "audio",
             asset_root=tmp_path / "assets",
         )
+
+
+@pytest.mark.skipif(
+    os.environ.get("REMOTION_CI_INTEGRATION") != "1",
+    reason="Real Remotion integration render runs in the dedicated GitHub Actions job.",
+)
+def test_real_remotion_render_contains_narration_and_visual(tmp_path):
+    from PIL import Image, ImageDraw
+
+    timeline = make_timeline(tmp_path)
+    audio_path = Path(timeline["scenes"][0]["audio_path"])
+    sample_rate = 24000
+    with wave.open(str(audio_path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        samples = [
+            struct.pack("<h", int(5000 * math.sin(2 * math.pi * 440 * i / sample_rate)))
+            for i in range(sample_rate * 2)
+        ]
+        wav.writeframes(b"".join(samples))
+    timeline["scenes"][0]["audio_sha256"] = hashlib.sha256(audio_path.read_bytes()).hexdigest()
+
+    image_path = tmp_path / "assets" / "preview.jpg"
+    image = Image.new("RGB", (640, 360), (12, 35, 54))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((380, 80, 590, 300), fill=(35, 110, 145))
+    image.save(image_path, format="JPEG", quality=90)
+    timeline["scenes"][0]["visual_asset"]["sha256"] = hashlib.sha256(image_path.read_bytes()).hexdigest()
+
+    renderer = RemotionPreviewRenderer.from_environment()
+    result = renderer.render(
+        timeline,
+        tmp_path / "real-render",
+        audio_root=tmp_path / "audio",
+        asset_root=tmp_path / "assets",
+        width=640,
+        height=360,
+        fps=24,
+    )
+
+    assert Path(result["video_path"]).is_file()
+    assert result["video_codec"] == "h264"
+    assert result["audio_codec"] == "aac"
+    assert result["resolution"] == "640x360"
+    assert result["probed_duration_seconds"] == pytest.approx(2.0, abs=0.25)
+    assert result["missing_visual_count"] == 0
