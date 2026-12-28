@@ -5,6 +5,7 @@ keywords and progress. They do not invent scientific data or alter narration.
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 from pathlib import Path
@@ -50,6 +51,133 @@ def _fit_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, m
     return shortened.rstrip() + "…" if shortened else "…"
 
 
+
+def _chart_spec(scene: dict[str, Any]) -> dict[str, Any] | None:
+    direction = scene.get("visual_direction", {})
+    data = direction.get("data", {}) if isinstance(direction, dict) else {}
+    if not isinstance(data, dict) or "chart" not in data:
+        return None
+    chart = data["chart"]
+    if not isinstance(chart, dict):
+        raise GraphicOverlayError("show.data.chart object hona chahiye.")
+    chart_type = chart.get("type")
+    if chart_type not in {"bar", "line"}:
+        raise GraphicOverlayError("Chart type sirf bar ya line ho sakta hai.")
+    title = _clean(chart.get("title"), 72)
+    points = chart.get("points")
+    if not title or not isinstance(points, list) or not 2 <= len(points) <= 6:
+        raise GraphicOverlayError("Chart title aur 2 se 6 data points zaroori hain.")
+    normalized = []
+    labels_seen = set()
+    for point in points:
+        if not isinstance(point, dict):
+            raise GraphicOverlayError("Chart ka har point object hona chahiye.")
+        label = _clean(point.get("label"), 20)
+        value = point.get("value")
+        if (
+            not label or label in labels_seen or isinstance(value, bool)
+            or not isinstance(value, (int, float)) or not math.isfinite(float(value))
+            or float(value) < 0
+        ):
+            raise GraphicOverlayError("Chart labels unique aur values finite non-negative numbers honi chahiye.")
+        labels_seen.add(label)
+        normalized.append({"label": label, "value": float(value)})
+    return {
+        "type": chart_type,
+        "title": title,
+        "unit": _clean(chart.get("unit"), 18),
+        "points": normalized,
+    }
+
+
+def _draw_chart(
+    draw: ImageDraw.ImageDraw,
+    chart: dict[str, Any],
+    *,
+    width: int,
+    height: int,
+    margin: int,
+    scale: float,
+) -> None:
+    panel_width = round(width * 0.39)
+    panel_height = round(height * 0.40)
+    left = width - margin - panel_width
+    top = margin + round(55 * scale)
+    right = width - margin
+    bottom = top + panel_height
+    draw.rounded_rectangle(
+        (left, top, right, bottom),
+        radius=max(8, round(14 * scale)),
+        fill=(7, 15, 24, 205),
+        outline=(255, 255, 255, 65),
+        width=max(1, round(scale)),
+    )
+    pad = round(20 * scale)
+    title_font = _font(max(12, round(18 * scale)))
+    label_font = _font(max(9, round(11 * scale)))
+    title = _fit_text(draw, chart["title"], title_font, panel_width - 2 * pad)
+    draw.text((left + pad, top + pad // 2), title, font=title_font, fill=(248, 250, 252, 255))
+    unit = chart["unit"]
+    if unit:
+        unit_text = _fit_text(draw, unit, label_font, panel_width // 3)
+        unit_width = draw.textbbox((0, 0), unit_text, font=label_font)[2]
+        draw.text((right - pad - unit_width, top + pad), unit_text,
+                  font=label_font, fill=(195, 207, 218, 255))
+
+    plot_left = left + pad
+    plot_right = right - pad
+    plot_top = top + round(55 * scale)
+    plot_bottom = bottom - round(42 * scale)
+    plot_height = max(1, plot_bottom - plot_top)
+    values = [point["value"] for point in chart["points"]]
+    maximum = max(values) or 1.0
+    grid_color = (255, 255, 255, 48)
+    for level in range(1, 4):
+        y = plot_bottom - round(plot_height * level / 4)
+        draw.line((plot_left, y, plot_right, y), fill=grid_color, width=max(1, round(scale)))
+
+    count = len(values)
+    positions = []
+    if chart["type"] == "bar":
+        slot = (plot_right - plot_left) / count
+        bar_width = max(3, round(slot * 0.48))
+        for index, value in enumerate(values):
+            center = plot_left + round(slot * (index + 0.5))
+            bar_height = round(plot_height * value / maximum)
+            y = plot_bottom - bar_height
+            draw.rounded_rectangle(
+                (center - bar_width // 2, y, center + bar_width // 2, plot_bottom),
+                radius=max(2, round(3 * scale)),
+                fill=(75, 190, 220, 230),
+            )
+            positions.append((center, y))
+    else:
+        step = (plot_right - plot_left) / max(1, count - 1)
+        for index, value in enumerate(values):
+            x = plot_left + round(step * index)
+            y = plot_bottom - round(plot_height * value / maximum)
+            positions.append((x, y))
+        if len(positions) > 1:
+            draw.line(positions, fill=(75, 190, 220, 255), width=max(2, round(3 * scale)))
+        radius = max(3, round(5 * scale))
+        for x, y in positions:
+            draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill=(248, 250, 252, 255),
+                         outline=(75, 190, 220, 255), width=max(1, round(2 * scale)))
+
+    labels = chart["points"]
+    for index, point in enumerate(labels):
+        if chart["type"] == "bar":
+            slot = (plot_right - plot_left) / count
+            center = plot_left + round(slot * (index + 0.5))
+        else:
+            step = (plot_right - plot_left) / max(1, count - 1)
+            center = plot_left + round(step * index)
+        text = _fit_text(draw, point["label"], label_font, max(20, round((plot_right - plot_left) / count)))
+        text_width = draw.textbbox((0, 0), text, font=label_font)[2]
+        draw.text((center - text_width // 2, plot_bottom + round(8 * scale)),
+                  text, font=label_font, fill=(195, 207, 218, 255))
+
+
 def create_scene_overlay(
     scene: dict[str, Any],
     destination: str | Path,
@@ -79,6 +207,7 @@ def create_scene_overlay(
         keywords = []
     labels = [_clean(item, 28) for item in keywords if _clean(item)]
     labels = labels[:3]
+    chart = _chart_spec(scene)
 
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image, "RGBA")
@@ -145,6 +274,9 @@ def create_scene_overlay(
     draw.rounded_rectangle((rail_left, rail_y, progress_x, rail_y + max(2, round(3 * scale))),
                            radius=2, fill=accent)
 
+    if chart is not None:
+        _draw_chart(draw, chart, width=width, height=height, margin=margin, scale=scale)
+
     path = Path(destination)
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path, format="PNG", optimize=True)
@@ -159,4 +291,6 @@ def create_scene_overlay(
         "scene_number": scene_number,
         "total_scenes": total_scenes,
         "graphic_type": "editorial_lower_third_v1",
+        "chart_type": chart["type"] if chart else None,
+        "chart_title": chart["title"] if chart else None,
     }
