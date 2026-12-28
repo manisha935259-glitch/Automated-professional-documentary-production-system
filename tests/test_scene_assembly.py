@@ -100,6 +100,9 @@ def test_assembles_one_timeline_scene_per_original_beat(tmp_path):
     assert result["scenes"][1]["visual_asset"]["asset_id"] == "earth-1"
     assert result["scenes"][0]["narration"] == "The Moon has craters."
     assert result["scenes"][0]["caption_text"] == result["scenes"][0]["narration"]
+    assert result["scenes"][0]["editorial_shot_plan"]["archetype"] == "cinematic_observation"
+    assert result["scenes"][0]["editorial_shot_plan"]["motion_preset"] == "subtle_dolly"
+    assert result["scenes"][0]["transition_in"] == "match_cut"
     assert result["scenes"][1]["start_seconds"] == 2.0
     assert result["timeline_duration_seconds"] == 4.0
 
