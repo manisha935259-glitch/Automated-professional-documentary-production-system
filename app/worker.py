@@ -17,7 +17,10 @@ from pathlib import Path
 from typing import Callable
 
 from app.asset_preparation import NASAAssetPreparer, write_preparation_manifest
-from app.narration_audio import (\n    PiperCLIProvider, TTSProviderNotConfigured, synthesize_documentary_beats, write_audio_manifest,\n)\n
+from app.narration_audio import (
+    PiperCLIProvider, TTSProviderNotConfigured, synthesize_documentary_beats, write_audio_manifest,
+)
+
 
 @dataclass(frozen=True)
 class JobLease:
