@@ -122,6 +122,15 @@ def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypat
         },
     )
     monkeypatch.setattr(
+        worker_module, "_narration_audio_output",
+        lambda application, job: {
+            "manifest_path": "data/audio/recovered/audio_manifest.json",
+            "provider_id": "piper_cli", "voice_model": "test.onnx",
+            "beat_count": 1, "narration_preserved": True,
+            "combined_audio_created": False,
+        },
+    )
+    monkeypatch.setattr(
         worker_module, "_asset_preparation_output",
         lambda application, job: {
             "manifest_path": "data/assets/manifests/recovered.json",
