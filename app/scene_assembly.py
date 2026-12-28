@@ -1,0 +1,239 @@
+"""Beat-level timeline assembly from the original JSON, prepared previews and WAVs.
+
+This creates a deterministic editorial timeline manifest. It does not render video,
+clear asset rights, invent missing visuals, or modify narration.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+from app.narration_audio import inspect_wav
+from app.script_json import parse_documentary_json
+
+
+class SceneAssemblyError(RuntimeError):
+    """Raised when timeline inputs are missing, stale or inconsistent."""
+
+
+def _read_json(path: str | Path, label: str) -> dict[str, Any]:
+    file_path = Path(path)
+    if not file_path.is_file():
+        raise SceneAssemblyError(f"{label} manifest nahi mila: {file_path}")
+    try:
+        payload = json.loads(file_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SceneAssemblyError(f"{label} manifest valid JSON nahi hai.") from exc
+    if not isinstance(payload, dict):
+        raise SceneAssemblyError(f"{label} manifest object hona chahiye.")
+    return payload
+
+
+def _safe_child_path(path_value: Any, allowed_root: Path, label: str) -> Path:
+    if not isinstance(path_value, str) or not path_value.strip():
+        raise SceneAssemblyError(f"{label} path missing hai.")
+    candidate = Path(path_value).resolve()
+    root = allowed_root.resolve()
+    if not candidate.is_relative_to(root):
+        raise SceneAssemblyError(f"{label} path approved storage folder ke bahar hai.")
+    if not candidate.is_file():
+        raise SceneAssemblyError(f"{label} file nahi mili: {candidate}")
+    return candidate
+
+
+def _tokens(value: str) -> set[str]:
+    return {
+        token.casefold()
+        for token in re.findall(r"[A-Za-z0-9]+|[\u0900-\u097F]+", value)
+        if len(token) > 2
+    }
+
+
+def _beat_terms(beat: dict[str, Any]) -> set[str]:
+    visual = beat.get("visual", {})
+    show = beat.get("show", {})
+    values: list[str] = []
+    if isinstance(visual, dict):
+        for key in ("keywords", "must", "title_must"):
+            items = visual.get(key, [])
+            if isinstance(items, list):
+                values.extend(str(item) for item in items)
+    if isinstance(show, dict):
+        values.append(str(show.get("scene", "")))
+    return _tokens(" ".join(values))
+
+
+def _asset_terms(asset: dict[str, Any]) -> set[str]:
+    return _tokens(" ".join(
+        str(asset.get(key, "")) for key in ("title", "description", "asset_id")
+    ))
+
+
+def _select_asset(
+    beat: dict[str, Any],
+    assets: list[dict[str, Any]],
+    used_ids: set[str],
+) -> tuple[dict[str, Any] | None, int]:
+    desired = _beat_terms(beat)
+    ranked: list[tuple[float, dict[str, Any]]] = []
+    for asset in assets:
+        if asset.get("status") != "prepared" or not asset.get("local_path"):
+            continue
+        candidate_terms = _asset_terms(asset)
+        if not desired or not candidate_terms:
+            continue
+        overlap = len(desired & candidate_terms)
+        score = overlap / max(1, len(desired))
+        asset_id = str(asset.get("asset_id", ""))
+        if asset_id in used_ids:
+            score *= 0.55
+        if score > 0:
+            ranked.append((score, asset))
+    if not ranked:
+        return None, 0
+    ranked.sort(key=lambda item: (item[0], str(item[1].get("asset_id", ""))), reverse=True)
+    score, selected = ranked[0]
+    return selected, round(score * 100)
+
+
+def assemble_scene_timeline(
+    raw_json: str,
+    audio_manifest: dict[str, Any],
+    asset_manifest: dict[str, Any],
+    *,
+    audio_root: str | Path,
+    asset_root: str | Path,
+) -> dict[str, Any]:
+    """Create one timeline scene per source beat with exact narration and media links."""
+    script = parse_documentary_json(raw_json)
+    audio_beats = audio_manifest.get("beats")
+    if not isinstance(audio_beats, list):
+        raise SceneAssemblyError("Audio manifest mein beats list nahi hai.")
+    audio_by_id = {
+        str(item.get("beat_id")): item
+        for item in audio_beats
+        if isinstance(item, dict) and item.get("beat_id") is not None
+    }
+    source_ids = [str(beat["id"]) for beat in script.beats]
+    if len(audio_by_id) != len(audio_beats) or set(audio_by_id) != set(source_ids):
+        raise SceneAssemblyError("Audio beat IDs JSON script se exact match nahi karte.")
+    if audio_manifest.get("narration_preserved") is not True:
+        raise SceneAssemblyError("Audio manifest narration preservation confirm nahi karta.")
+
+    prepared_assets = asset_manifest.get("assets", [])
+    if not isinstance(prepared_assets, list):
+        raise SceneAssemblyError("Asset manifest mein assets list nahi hai.")
+
+    audio_base = Path(audio_root)
+    asset_base = Path(asset_root)
+    used_ids: set[str] = set()
+    scenes: list[dict[str, Any]] = []
+    cursor = 0.0
+    for index, beat in enumerate(script.beats, start=1):
+        beat_id = str(beat["id"])
+        audio_entry = audio_by_id[beat_id]
+        if audio_entry.get("narration") != beat["text"]:
+            raise SceneAssemblyError(f"Beat {beat_id} ka narration audio se match nahi karta.")
+        expected_hash = hashlib.sha256(beat["text"].encode("utf-8")).hexdigest()
+        if audio_entry.get("narration_sha256") != expected_hash:
+            raise SceneAssemblyError(f"Beat {beat_id} narration checksum mismatch.")
+        audio_info = audio_entry.get("audio", {})
+        audio_path = _safe_child_path(audio_info.get("path"), audio_base, f"Beat {beat_id} audio")
+        actual_audio = inspect_wav(audio_path)
+        if audio_info.get("sha256") != hashlib.sha256(audio_path.read_bytes()).hexdigest():
+            raise SceneAssemblyError(f"Beat {beat_id} audio checksum mismatch.")
+        duration = float(actual_audio["duration_seconds"])
+        if duration <= 0:
+            raise SceneAssemblyError(f"Beat {beat_id} audio duration invalid hai.")
+
+        selected, match_score = _select_asset(beat, prepared_assets, used_ids)
+        visual = beat.get("visual", {})
+        show = beat.get("show", {})
+        visual_asset = None
+        if selected is not None:
+            asset_path = _safe_child_path(
+                selected.get("local_path"), asset_base, f"Beat {beat_id} visual"
+            )
+            used_ids.add(str(selected.get("asset_id", "")))
+            visual_asset = {
+                "asset_id": str(selected.get("asset_id", "")),
+                "title": str(selected.get("title", "")),
+                "path": str(asset_path),
+                "sha256": selected.get("sha256"),
+                "match_score_percent": match_score,
+                "rights_status": "review_required",
+                "usage_status": "preview_only_not_cleared_for_publication",
+            }
+
+        scenes.append({
+            "scene_index": index,
+            "beat_id": beat_id,
+            "chapter": beat["chapter"],
+            "start_seconds": round(cursor, 3),
+            "duration_seconds": round(duration, 3),
+            "end_seconds": round(cursor + duration, 3),
+            "narration": beat["text"],
+            "narration_sha256": expected_hash,
+            "audio_path": str(audio_path),
+            "audio_sha256": audio_info["sha256"],
+            "caption_text": beat["text"],
+            "caption_status": "whole_beat_no_word_alignment",
+            "visual_direction": {
+                "scene": show.get("scene", "") if isinstance(show, dict) else "",
+                "show_type": show.get("type", "unknown") if isinstance(show, dict) else "unknown",
+                "keywords": visual.get("keywords", []) if isinstance(visual, dict) else [],
+                "must": visual.get("must", []) if isinstance(visual, dict) else [],
+                "avoid": visual.get("avoid", []) if isinstance(visual, dict) else [],
+                "kind": visual.get("kind", "unknown") if isinstance(visual, dict) else "unknown",
+                "mood": visual.get("mood", "neutral") if isinstance(visual, dict) else "neutral",
+            },
+            "visual_asset": visual_asset,
+            "visual_status": "preview_asset_assigned" if visual_asset else "missing_asset",
+            "transition_in": "cut",
+            "transition_out": "cut",
+            "review_flags": [
+                "preview_asset_rights_review_required" if visual_asset else "visual_asset_missing",
+                "caption_timing_not_word_aligned",
+            ],
+        })
+        cursor += duration
+
+    missing = sum(scene["visual_asset"] is None for scene in scenes)
+    return {
+        "schema_version": "1.0",
+        "assembly_engine": "beat_timeline_assembler",
+        "assembly_version": "1.0",
+        "script_title": script.title,
+        "script_target_seconds": script.target_seconds,
+        "scene_count": len(scenes),
+        "timeline_duration_seconds": round(cursor, 3),
+        "audio_provider": audio_manifest.get("provider_id", "unknown"),
+        "audio_beat_count": len(audio_beats),
+        "prepared_asset_count": sum(item.get("status") == "prepared" for item in prepared_assets),
+        "scenes_with_visuals": len(scenes) - missing,
+        "scenes_missing_visuals": missing,
+        "publication_allowed": False,
+        "render_ready": False,
+        "tracks": ["narration", "visual_preview", "captions"],
+        "scenes": scenes,
+        "warnings": [
+            "This is an editorial timeline manifest, not a rendered video.",
+            "NASA preview assets remain rights-review-required and cannot be treated as publication-cleared.",
+            "Visual matching is deterministic keyword overlap and requires later semantic selection improvements.",
+            "Captions currently use whole-beat text; word-level alignment is not available.",
+            "Transitions are placeholders for the future renderer; no visual effects are rendered here.",
+        ],
+    }
+
+
+def write_timeline_manifest(result: dict[str, Any], destination: str | Path) -> Path:
+    path = Path(destination)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temporary, path)
+    return path
