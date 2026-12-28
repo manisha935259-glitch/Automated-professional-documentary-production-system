@@ -9,6 +9,7 @@ import json
 import socket
 import sqlite3
 import time
+import threading
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -145,9 +146,22 @@ def run_once(
     lease = queue.claim(owner=owner)
     if lease is None:
         return False
+    stop_heartbeat = threading.Event()
+
+    def keep_lease_alive() -> None:
+        while not stop_heartbeat.wait(max(1, queue.lease_seconds // 3)):
+            try:
+                queue.heartbeat(lease)
+            except RuntimeError:
+                return
+
+    heartbeat_thread = threading.Thread(target=keep_lease_alive, daemon=True)
+    heartbeat_thread.start()
     try:
         handler(lease)
     finally:
+        stop_heartbeat.set()
+        heartbeat_thread.join(timeout=2)
         queue.release(lease)
     return True
 
