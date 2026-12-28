@@ -28,7 +28,7 @@ PIPELINE_STAGES = (
 
 MAX_STAGE_ATTEMPTS = 3
 STAGE_STATUSES = {"pending", "running", "succeeded", "failed"}
-JOB_STATUSES = {"queued", "running", "failed", "completed"}
+JOB_STATUSES = {"queued", "running", "failed", "blocked", "completed"}
 
 
 def _now() -> str:
