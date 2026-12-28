@@ -46,7 +46,9 @@ jobs:
         run: npm run render:smoke
       - name: Check Python syntax
         run: python -m compileall -q app tests
-      - name: Run automated tests
+      - name: Run automated tests including real Remotion media render
+        env:
+          REMOTION_CI_INTEGRATION: "1"
         run: pytest -q
 
       - name: Upload real FFmpeg preview sample
