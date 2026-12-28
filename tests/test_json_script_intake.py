@@ -76,3 +76,30 @@ def test_json_script_endpoint_rejects_plain_text(tmp_path, monkeypatch):
             json={"raw_json": "This is not JSON"},
         )
         assert response.status_code == 422
+
+
+def test_browser_json_upload_also_creates_automatic_production_job(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "DB_PATH", tmp_path / "browser-json.sqlite3")
+    main.init_db()
+    with TestClient(main.app) as client:
+        project = client.post(
+            "/api/projects",
+            json={"title": "Browser JSON", "language": "hi-Latn"},
+        ).json()
+        raw = json.dumps(json_script(), ensure_ascii=False).encode("utf-8")
+        response = client.post(
+            f"/projects/{project['id']}/scripts/json-upload",
+            files={"file": ("hubble.json", raw, "application/json")},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        with main.connect_db() as conn:
+            job = conn.execute(
+                "SELECT * FROM production_jobs WHERE project_id = ?",
+                (project["id"],),
+            ).fetchone()
+        assert job is not None
+        assert job["status"] == "queued"
+        payload = json.loads(job["job_json"])
+        assert payload["beat_count"] == 2
+        assert payload["stages"][0]["status"] == "succeeded"
