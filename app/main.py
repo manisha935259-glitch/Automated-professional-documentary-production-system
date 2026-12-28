@@ -438,7 +438,7 @@ def run_asset_discovery(
     get_project(project_id)
     with connect_db() as conn:
         script = conn.execute(
-            "SELECT source_payload_json, content_sha256 FROM scripts WHERE id = ? AND project_id = ?",
+            "SELECT source_payload_json, source_payload_sha256 FROM scripts WHERE id = ? AND project_id = ?",
             (script_id, project_id),
         ).fetchone()
     if script is None:
