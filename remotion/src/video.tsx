@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  AbsoluteFill, Audio, Easing, Img, Sequence, interpolate, spring, staticFile,
+  AbsoluteFill, Audio, Easing, Img, Sequence, Video, interpolate, spring, staticFile,
   useCurrentFrame, useVideoConfig,
 } from "remotion";
 import { editorial, editorialShadow } from "./editorial";
@@ -8,7 +8,7 @@ import { editorial, editorialShadow } from "./editorial";
 export type ChartPoint = { label: string; value: number };
 export type DocumentaryScene = {
   id: string; chapter: string; title: string; caption?: string; duration_seconds: number;
-  visual_src?: string; audio_src?: string;
+  visual_src?: string; video_src?: string; audio_src?: string;
   visual_style?: {
     archetype?: string; motion_preset?: string; mask_preset?: string;
     grade_preset?: string; layout?: string;
@@ -75,13 +75,19 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
   return (
     <AbsoluteFill style={{ backgroundColor: editorial.color.ink, color: editorial.color.paper, fontFamily: editorial.font.body }}>
       {scene.audio_src ? <Audio src={staticFile(scene.audio_src)} /> : null}
-      {scene.visual_src ? (
+      {scene.video_src || scene.visual_src ? (
         <AbsoluteFill style={{ overflow: "hidden" }}>
-          <Img src={staticFile(scene.visual_src)} style={{
-            width, height, objectFit: "cover", transform: "scale(" + imageScale + ")",
-            filter: photoFilter,
-            clipPath: photoClip,
-          }} />
+          {scene.video_src ? (
+            <Video src={staticFile(scene.video_src)} muted volume={0} style={{
+              width, height, objectFit: "cover", transform: "scale(" + imageScale + ")",
+              filter: photoFilter, clipPath: photoClip,
+            }} />
+          ) : scene.visual_src ? (
+            <Img src={staticFile(scene.visual_src)} style={{
+              width, height, objectFit: "cover", transform: "scale(" + imageScale + ")",
+              filter: photoFilter, clipPath: photoClip,
+            }} />
+          ) : null}
           <AbsoluteFill style={{
             background: "linear-gradient(90deg, rgba(5,12,19,.92) 0%, rgba(5,12,19,.58) 48%, rgba(5,12,19,.18) 100%), linear-gradient(0deg, rgba(5,12,19,.82) 0%, transparent 58%)",
           }} />
