@@ -9,6 +9,10 @@ export type ChartPoint = { label: string; value: number };
 export type DocumentaryScene = {
   id: string; chapter: string; title: string; caption?: string; duration_seconds: number;
   visual_src?: string; audio_src?: string;
+  visual_style?: {
+    archetype?: string; motion_preset?: string; mask_preset?: string;
+    grade_preset?: string; layout?: string;
+  };
   chart?: { title: string; unit?: string; points: ChartPoint[] };
   diagram?: { title: string; nodes: { id: string; label: string }[] };
 };
@@ -46,9 +50,22 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
   const progress = interpolate(frame, [0, Math.max(1, durationInFrames)], [0, 1], {
     extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.out(Easing.quad),
   });
-  const imageScale = interpolate(frame, [0, Math.max(1, durationInFrames)], [
-    editorial.motion.imageScaleFrom, editorial.motion.imageScaleTo,
-  ], { extrapolateRight: "clamp" });
+  const motionPreset = scene.visual_style?.motion_preset ?? "subtle_dolly";
+  const zoomOut = motionPreset === "measured_camera_drift" || motionPreset === "slow_detail_push";
+  const imageScale = interpolate(frame, [0, Math.max(1, durationInFrames)], zoomOut
+    ? [editorial.motion.imageScaleFrom, editorial.motion.imageScaleTo]
+    : [editorial.motion.imageScaleTo, editorial.motion.imageScaleFrom],
+    { extrapolateRight: "clamp" });
+  const gradePreset = scene.visual_style?.grade_preset ?? "neutral_documentary";
+  const photoFilter = gradePreset === "warm_neutral"
+    ? "saturate(.82) sepia(.08) contrast(1.06) brightness(.8)"
+    : gradePreset === "cool_neutral"
+      ? "saturate(.72) hue-rotate(5deg) contrast(1.1) brightness(.76)"
+      : "saturate(.78) contrast(1.08) brightness(.78)";
+  const maskPreset = scene.visual_style?.mask_preset ?? "soft_directional_reveal";
+  const photoClip = maskPreset === "soft_directional_reveal"
+    ? "inset(0 " + (100 - reveal) + "% 0 0)"
+    : "inset(" + (100 - reveal) + "% 0 0 0)";
   const chartValues = scene.chart ? scene.chart.points.map((point) => point.value) : [];
   const max = Math.max(1, ...chartValues);
   const sidePanel = Boolean(scene.chart || scene.diagram);
@@ -62,8 +79,8 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
         <AbsoluteFill style={{ overflow: "hidden" }}>
           <Img src={staticFile(scene.visual_src)} style={{
             width, height, objectFit: "cover", transform: "scale(" + imageScale + ")",
-            filter: "saturate(.78) contrast(1.08) brightness(.78)",
-            clipPath: "inset(0 " + (100 - reveal) + "% 0 0)",
+            filter: photoFilter,
+            clipPath: photoClip,
           }} />
           <AbsoluteFill style={{
             background: "linear-gradient(90deg, rgba(5,12,19,.92) 0%, rgba(5,12,19,.58) 48%, rgba(5,12,19,.18) 100%), linear-gradient(0deg, rgba(5,12,19,.82) 0%, transparent 58%)",
