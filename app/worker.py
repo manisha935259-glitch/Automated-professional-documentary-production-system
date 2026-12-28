@@ -1,16 +1,17 @@
-"""Durable SQLite lease queue and one-job worker entry point.
+"""Durable SQLite worker queue and supported-stage executor.
 
-The queue only leases persisted production jobs. Stage execution is deliberately
-kept behind an adapter boundary until each production engine is implemented.
+Only implemented stages are executed. A job is blocked at the first missing
+adapter rather than being reported as complete.
 """
 from __future__ import annotations
 
-import os
+import json
 import socket
 import sqlite3
 import time
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -92,6 +93,10 @@ class SQLiteJobQueue:
                 """,
                 (job_id, worker_id, expiry, timestamp),
             )
+            connection.execute(
+                "UPDATE production_jobs SET status = 'running', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (job_id,),
+            )
             connection.commit()
             lease = connection.execute(
                 "SELECT attempts FROM worker_leases WHERE job_id = ?", (job_id,)
@@ -147,17 +152,193 @@ def run_once(
     return True
 
 
+def _job_from_payload(payload: dict):
+    from app.production_pipeline import ProductionJob, StageState
+
+    fields = {
+        key: value for key, value in payload.items()
+        if key not in {"stages", "completed_stages", "progress_percent", "current_stage"}
+    }
+    return ProductionJob(
+        **fields,
+        stages=[StageState(**stage) for stage in payload["stages"]],
+    )
+
+
+def _save_job(application, job) -> None:
+    from app.production_pipeline import validate_job_state
+
+    validate_job_state(job)
+    job.updated_at = datetime.now(timezone.utc).isoformat()
+    payload = json.dumps(job.to_dict(), ensure_ascii=False)
+    with application.connect_db() as connection:
+        connection.execute(
+            "UPDATE production_jobs SET status = ?, job_json = ?, updated_at = ? WHERE id = ?",
+            (job.status, payload, job.updated_at, job.job_id),
+        )
+
+
+def _existing_output(application, table: str, project_id: str, script_id: str):
+    allowed = {
+        "analyses": ("id, script_sha256", "created_at"),
+        "research_reports": ("id, script_sha256", "created_at"),
+        "asset_discovery_runs": ("id, script_sha256", "created_at"),
+    }
+    if table not in allowed:
+        raise ValueError("Unsupported output table.")
+    columns, order = allowed[table]
+    with application.connect_db() as connection:
+        row = connection.execute(
+            f"SELECT {columns} FROM {table} WHERE project_id = ? AND script_id = ? ORDER BY {order} DESC LIMIT 1",
+            (project_id, script_id),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def process_production_job(lease: JobLease) -> None:
+    """Execute the connected early stages, then block honestly at missing engines."""
+    from app import main as application
+    from app.production_pipeline import (
+        PIPELINE_STAGES, complete_stage, fail_stage, retry_stage, start_stage,
+    )
+
+    with application.connect_db() as connection:
+        row = connection.execute(
+            "SELECT job_json FROM production_jobs WHERE id = ?", (lease.job_id,)
+        ).fetchone()
+    if row is None:
+        raise RuntimeError("Leased production job database mein nahi mila.")
+    job = _job_from_payload(json.loads(row["job_json"]))
+
+    # A prior worker may have died after persisting a running stage.
+    for stage in job.stages:
+        if stage.status == "running":
+            stage.status = "pending"
+            stage.started_at = None
+            stage.finished_at = None
+            job.status = "queued"
+            _save_job(application, job)
+            break
+
+    adapters = {
+        "scene_planning": lambda: _scene_planning_output(application, job),
+        "research": lambda: _research_output(application, job),
+        "asset_discovery": lambda: _asset_discovery_output(application, job),
+    }
+
+    for stage_name in PIPELINE_STAGES:
+        stage = next(item for item in job.stages if item.name == stage_name)
+        if stage.status == "succeeded":
+            continue
+        adapter = adapters.get(stage_name)
+        if adapter is None:
+            job.status = "blocked"
+            stage.output = {
+                **stage.output,
+                "blocked_reason": "STAGE_EXECUTOR_NOT_IMPLEMENTED",
+                "message": f"{stage_name} engine abhi connected nahi hai.",
+            }
+            _save_job(application, job)
+            return
+        try:
+            start_stage(job, stage_name)
+            _save_job(application, job)
+            output = adapter()
+            complete_stage(job, stage_name, output)
+            _save_job(application, job)
+        except Exception as exc:
+            if stage.status == "running":
+                fail_stage(job, stage_name, "STAGE_EXECUTION_FAILED", str(exc)[:1000])
+            _save_job(application, job)
+            return
+
+
+def _scene_planning_output(application, job) -> dict:
+    existing = _existing_output(application, "analyses", job.project_id, job.script_id)
+    if existing and existing["script_sha256"] == _script_hash(application, job):
+        return {"analysis_id": existing["id"], "reused_existing": True}
+    result = application.run_analysis(job.project_id, job.script_id)
+    return {"analysis_id": result["analysis"]["id"], "reused_existing": False}
+
+
+def _research_output(application, job) -> dict:
+    existing = _existing_output(application, "research_reports", job.project_id, job.script_id)
+    if existing and existing["script_sha256"] == _narration_hash(application, job):
+        report = application.get_research_report(job.project_id, existing["id"])
+        return {
+            "research_report_id": existing["id"],
+            "claim_count": len(report["report"].get("claims", [])),
+            "verification": "candidate_extraction_only_unverified",
+            "reused_existing": True,
+        }
+    report = application.run_research(job.project_id, job.script_id)
+    return {
+        "research_report_id": report["id"],
+        "claim_count": len(report["report"].get("claims", [])),
+        "verification": "candidate_extraction_only_unverified",
+        "reused_existing": False,
+    }
+
+
+def _asset_discovery_output(application, job) -> dict:
+    existing = _existing_output(application, "asset_discovery_runs", job.project_id, job.script_id)
+    if existing and existing["script_sha256"] == _script_hash(application, job):
+        result = application.get_asset_discovery_run(job.project_id, existing["id"])
+        return {
+            "asset_discovery_run_id": existing["id"],
+            "candidate_count": result["result"].get("candidate_count", 0),
+            "discovery_status": result["status"],
+            "rights_status": "review_required",
+            "reused_existing": True,
+        }
+    result = application.run_asset_discovery(job.project_id, job.script_id)
+    if result["status"] in {"failed", "not_started"}:
+        raise RuntimeError("NASA asset discovery koi query successfully complete nahi kar saka.")
+    return {
+        "asset_discovery_run_id": result["id"],
+        "candidate_count": result["result"].get("candidate_count", 0),
+        "discovery_status": result["status"],
+        "rights_status": "review_required",
+        "reused_existing": False,
+    }
+
+
+def _script_hash(application, job) -> str:
+    with application.connect_db() as connection:
+        row = connection.execute(
+            "SELECT source_payload_sha256 FROM scripts WHERE id = ? AND project_id = ?",
+            (job.script_id, job.project_id),
+        ).fetchone()
+    if row is None or not row["source_payload_sha256"]:
+        raise RuntimeError("Saved original JSON fingerprint missing.")
+    return row["source_payload_sha256"]
+
+
+def _narration_hash(application, job) -> str:
+    with application.connect_db() as connection:
+        row = connection.execute(
+            "SELECT content_sha256 FROM scripts WHERE id = ? AND project_id = ?",
+            (job.script_id, job.project_id),
+        ).fetchone()
+    if row is None:
+        raise RuntimeError("Saved narration fingerprint missing.")
+    return row["content_sha256"]
+
+
 def main() -> int:
-    """Fail closed until real stage adapters are registered."""
+    """Run the real supported-stage worker continuously."""
     from app import main as application
 
     application.init_db()
-    SQLiteJobQueue(application.DB_PATH)
-    print(
-        "SQLite lease queue initialize ho gayi hai, lekin scene/research/asset "
-        "execution adapters abhi connect nahi hain. Jobs ko complete mark nahi kiya gaya."
-    )
-    return 2
+    queue = SQLiteJobQueue(application.DB_PATH)
+    print("Documentary worker started. Ctrl+C se stop karein.")
+    try:
+        while True:
+            if not run_once(queue, process_production_job):
+                time.sleep(2)
+    except KeyboardInterrupt:
+        print("Worker stopped.")
+    return 0
 
 
 if __name__ == "__main__":
