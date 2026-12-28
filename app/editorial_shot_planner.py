@@ -12,6 +12,7 @@ def plan_editorial_shot(beat: dict[str, Any]) -> dict[str, Any]:
     visual = beat.get("visual", {}) if isinstance(beat.get("visual"), dict) else {}
     show = beat.get("show", {}) if isinstance(beat.get("show"), dict) else {}
     data = show.get("data", {}) if isinstance(show.get("data"), dict) else {}
+    narration = str(beat.get("text", "")).casefold()
     show_type = str(show.get("type", "")).casefold()
     kind = str(visual.get("kind", "")).casefold()
     mood = str(visual.get("mood", "neutral")).casefold()
@@ -47,6 +48,20 @@ def plan_editorial_shot(beat: dict[str, Any]) -> dict[str, Any]:
         archetype = "editorial_bridge"
         visual_layer = "typography"
 
+    # Narrative role is a transparent cue-based estimate, never a rewrite of narration.
+    if "?" in narration or narration.startswith(("what if", "socho", "kya")):
+        story_role = "hook"
+    elif any(cue in narration for cue in ("because", "this is why", "the reason", "kyunki", "isliye")):
+        story_role = "explanation"
+    elif any(cue in narration for cue in ("however", "but ", "yet ", "lekin", "magar")):
+        story_role = "contrast"
+    elif any(cue in narration for cue in ("as a result", "therefore", "consequently", "natija", "iske karan")):
+        story_role = "consequence"
+    elif any(cue in narration for cue in ("finally", "in the end", "today", "aaj", "akhir")):
+        story_role = "resolution"
+    else:
+        story_role = "development"
+
     motion_by_archetype = {
         "data_explainer": "staggered_data_reveal",
         "process_explainer": "sequential_node_reveal",
@@ -66,6 +81,7 @@ def plan_editorial_shot(beat: dict[str, Any]) -> dict[str, Any]:
         "planner": "deterministic_editorial_rules",
         "planner_version": "1.0",
         "archetype": archetype,
+        "story_role": story_role,
         "visual_layer": visual_layer,
         "motion_preset": motion_by_archetype[archetype],
         "mask_preset": "soft_directional_reveal" if visual_layer == "photography" else "clean_graphic_reveal",
