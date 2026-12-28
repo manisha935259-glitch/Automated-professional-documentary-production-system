@@ -13,6 +13,7 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | Research/fact-check | Foundation only | Claim candidate extraction, evidence models, manual evidence APIs | Automated web source search, source reading, claim verification and citation coverage |
 | Production orchestration | Foundation only | Nine-stage state machine, progress, sequential gates, retry/error state, persisted job records | Durable background queue, workers, automatic stage execution |
 | Asset discovery | Worker-integrated | NASA Image Library provider, JSON-derived queries, deduplication, partial-failure records, provenance and rights-review flags | Broader provider coverage and automated authoritative source selection |\n| Asset preparation | Preview engine + worker | Bounded NASA preview downloads, URL/SSRF safeguards, MIME/signature checks, SHA-256 cache, JSON manifests | Original media retrieval, item-level rights clearance, proxy/transcode generation |
+| Narration audio | Local Piper adapter + worker | One validated PCM WAV per original beat, exact text preservation, SHA-256 audio manifest, explicit missing-provider block | Voice installation/configuration, word alignment, pronunciation controls, combined mix, loudness/audio QC |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
 ## Remaining production systems
@@ -20,7 +21,7 @@ This status distinguishes **foundation code** from **working end-to-end producti
 1. **Durable worker/queue** — claim jobs safely, resume after process restart, prevent duplicate execution, record heartbeat and retry policy.
 2. **Automatic research** — web search provider, source retrieval, source metadata, evidence-to-claim matching, conflict detection and citations.
 3. **Asset preparation** — preview download/cache is implemented; still inspect original-media metadata, verify item-level rights, retrieve approved originals and generate production proxies.
-4. **Narration audio** — text-to-speech provider interface, pronunciation dictionary, timing/alignment, voice consistency and audio QC.
+4. **Narration audio** — per-beat local Piper WAV generation is implemented; still add pronunciation dictionary, timing/alignment, voice controls, combined mix and audio QC.
 5. **Visual production** — scene templates, maps/charts/motion graphics, Blender asset selection and scientifically accurate 3D scenes.
 6. **Scene assembly** — timeline generation, transitions, captions, sound design, music licensing and compositing.
 7. **Rendering** — real FFmpeg/Blender render worker, configurable preview/master profiles, storage and resumable outputs.
