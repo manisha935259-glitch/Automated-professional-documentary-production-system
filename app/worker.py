@@ -475,14 +475,19 @@ def _render_output(application, job) -> dict:
     if not manifest_path.is_relative_to(timeline_root) or not manifest_path.is_file():
         raise RuntimeError("Timeline manifest approved folder mein nahi mila.")
     timeline = json_module.loads(manifest_path.read_text(encoding="utf-8"))
-    renderer = FFmpegPreviewRenderer.from_environment()
     output_dir = Path(application.DATA_DIR) / "renders" / job.job_id
-    result = renderer.render(
-        timeline,
-        output_dir,
-        audio_root=Path(application.DATA_DIR) / "audio" / job.job_id,
-        asset_root=Path(application.DATA_DIR) / "assets",
-    )
+    engine = os.environ.get("DOC_RENDER_ENGINE", "remotion").strip().casefold()
+    render_args = {
+        "audio_root": Path(application.DATA_DIR) / "audio" / job.job_id,
+        "asset_root": Path(application.DATA_DIR) / "assets",
+    }
+    if engine == "remotion":
+        renderer = RemotionPreviewRenderer.from_environment()
+    elif engine == "ffmpeg":
+        renderer = FFmpegPreviewRenderer.from_environment()
+    else:
+        raise RuntimeError("DOC_RENDER_ENGINE sirf remotion ya ffmpeg ho sakta hai.")
+    result = renderer.render(timeline, output_dir, **render_args)
     return {
         "video_path": result["video_path"],
         "video_sha256": result["video_sha256"],
@@ -493,6 +498,8 @@ def _render_output(application, job) -> dict:
         "duration_seconds": result["duration_seconds"],
         "resolution": result["resolution"],
         "render_kind": result["render_kind"],
+        "renderer": result.get("renderer", renderer.provider_id),
+        "renderer_manifest_path": result.get("manifest_path"),
         "publication_allowed": result["publication_allowed"],
     }
 
