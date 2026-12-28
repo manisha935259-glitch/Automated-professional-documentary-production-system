@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
+from app.asset_preparation import NASAAssetPreparer, write_preparation_manifest
+
 
 @dataclass(frozen=True)
 class JobLease:
@@ -238,6 +240,7 @@ def process_production_job(lease: JobLease) -> None:
         "scene_planning": lambda: _scene_planning_output(application, job),
         "research": lambda: _research_output(application, job),
         "asset_discovery": lambda: _asset_discovery_output(application, job),
+        "asset_preparation": lambda: _asset_preparation_output(application, job),
     }
 
     for stage_name in PIPELINE_STAGES:
@@ -314,6 +317,39 @@ def _asset_discovery_output(application, job) -> dict:
         "discovery_status": result["status"],
         "rights_status": "review_required",
         "reused_existing": False,
+    }
+
+
+def _asset_preparation_output(application, job) -> dict:
+    """Prepare bounded NASA preview derivatives; rights remain review-required."""
+    import json as json_module
+    from pathlib import Path
+
+    with application.connect_db() as connection:
+        row = connection.execute(
+            "SELECT id, result_json FROM asset_discovery_runs "
+            "WHERE project_id = ? AND script_id = ? AND status IN ('succeeded', 'partial') "
+            "ORDER BY created_at DESC LIMIT 1",
+            (job.project_id, job.script_id),
+        ).fetchone()
+    if row is None:
+        raise RuntimeError("Asset discovery ka successful/partial result nahi mila.")
+    discovery = json_module.loads(row["result_json"])
+    candidates = discovery.get("candidates", [])
+    storage_root = Path(application.DATA_DIR) / "assets"
+    preparer = NASAAssetPreparer(storage_root / "cache")
+    result = preparer.prepare(candidates)
+    manifest_path = storage_root / "manifests" / f"{job.job_id}.json"
+    write_preparation_manifest(result, manifest_path)
+    return {
+        "asset_discovery_run_id": row["id"],
+        "manifest_path": str(manifest_path),
+        "candidate_count": result["candidate_count"],
+        "prepared_count": result["prepared_count"],
+        "failed_count": result["failed_count"],
+        "preparation_status": result["status"],
+        "rights_status": "review_required",
+        "publication_allowed": False,
     }
 
 
