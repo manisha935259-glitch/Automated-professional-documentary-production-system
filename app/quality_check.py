@@ -68,7 +68,7 @@ def inspect_srt(path: str | Path, expected_cues: int, media_duration: float) -> 
         raise QualityCheckError(
             f"SRT cue count mismatch: expected {expected_cues}, found {len(cues)}."
         )
-    return {"cue_count": len(cues), "duration_seconds": cues[-1]["end_seconds"]}
+    return {"cue_count": len(cues), "duration_seconds": cues[-1]["end_seconds"], "cues": cues}
 
 
 class FFprobeInspector:
@@ -179,6 +179,18 @@ def run_preview_quality_check(
     if abs(float(render_output.get("duration_seconds", 0)) - duration) > tolerance:
         raise QualityCheckError("Render manifest duration FFprobe se match nahi karti.")
     srt_result = inspect_srt(captions, len(scenes), duration)
+    # Caption cues must preserve the source beat text and follow assembled scene boundaries.
+    for index, (scene, cue) in enumerate(zip(scenes, srt_result["cues"], strict=True), start=1):
+        expected_text = scene.get("caption_text")
+        if not isinstance(expected_text, str) or cue["text"] != expected_text:
+            raise QualityCheckError(f"Caption cue {index} original narration se match nahi karta.")
+        try:
+            expected_start = float(scene["start_seconds"])
+            expected_end = float(scene["end_seconds"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise QualityCheckError(f"Scene {index} caption timing metadata missing ya invalid hai.") from exc
+        if abs(cue["start_seconds"] - expected_start) > 0.05 or abs(cue["end_seconds"] - expected_end) > 0.05:
+            raise QualityCheckError(f"Caption cue {index} scene timing se match nahi karta.")
     missing_visuals = int(render_output.get("missing_visual_count", 0))
     if missing_visuals < 0 or missing_visuals > len(scenes):
         raise QualityCheckError("Missing visual count invalid hai.")
@@ -206,7 +218,8 @@ def run_preview_quality_check(
         "technical_checks_passed": [
             "mp4_container_signature", "video_sha256", "video_stream", "audio_stream",
             "h264_aac_codecs", "minimum_resolution", "timeline_duration", "scene_count",
-            "render_manifest_consistency", "srt_cues",
+            "render_manifest_consistency", "srt_cues", "caption_text_matches_narration",
+            "caption_timing_matches_timeline",
         ],
         "publication_allowed": False,
         "warnings": warnings,

@@ -31,7 +31,10 @@ def create_render_inputs(tmp_path, missing_visuals=0):
     )
     timeline = {
         "timeline_duration_seconds": 3.0,
-        "scenes": [{"beat_id": "one"}, {"beat_id": "two"}],
+        "scenes": [
+            {"beat_id": "one", "caption_text": "Beat one.", "start_seconds": 0.0, "end_seconds": 2.0},
+            {"beat_id": "two", "caption_text": "Beat two.", "start_seconds": 2.0, "end_seconds": 3.0},
+        ],
         "publication_allowed": False,
     }
     render_output = {
@@ -159,6 +162,34 @@ def test_rejects_non_preview_or_publication_enabled_render(tmp_path):
     root, timeline, render_output, metadata = create_render_inputs(tmp_path)
     render_output["publication_allowed"] = True
     with pytest.raises(QualityCheckError, match="publication gate"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata)
+        )
+
+
+def test_rejects_caption_text_that_does_not_preserve_source_narration(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    captions = Path(render_output["caption_path"])
+    captions.write_text(
+        "1\\n00:00:00,000 --> 00:00:02,000\\nChanged words.\\n\\n"
+        "2\\n00:00:02,000 --> 00:00:03,000\\nBeat two.\\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(QualityCheckError, match="original narration"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata)
+        )
+
+
+def test_rejects_caption_timing_that_does_not_match_scene_timeline(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    captions = Path(render_output["caption_path"])
+    captions.write_text(
+        "1\\n00:00:00,200 --> 00:00:02,000\\nBeat one.\\n\\n"
+        "2\\n00:00:02,000 --> 00:00:03,000\\nBeat two.\\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(QualityCheckError, match="scene timing"):
         run_preview_quality_check(
             timeline, render_output, render_root=root, inspector=inspector(metadata)
         )
