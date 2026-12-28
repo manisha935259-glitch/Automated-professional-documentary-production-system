@@ -4,8 +4,10 @@ import shutil
 import wave
 from pathlib import Path
 from types import SimpleNamespace
+import subprocess
 
 import pytest
+from PIL import Image
 
 from app.video_render import (
     FFmpegPreviewRenderer,
@@ -194,3 +196,72 @@ def test_rejects_unsupported_resolution_and_fps(tmp_path):
             timeline, tmp_path / "renders", audio_root=audio_root, asset_root=asset_root,
             fps=29,
         )
+
+
+
+@pytest.mark.skipif(
+    shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
+    reason="Real FFmpeg integration test requires ffmpeg and ffprobe",
+)
+def test_real_ffmpeg_renders_overlay_and_data_chart(tmp_path):
+    audio_root = tmp_path / "audio"
+    asset_root = tmp_path / "assets"
+    audio = make_wav(audio_root / "beats" / "real.wav", seconds=2, rate=22050)
+    image_path = asset_root / "cache" / "sample.jpg"
+    image_path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (640, 360), (35, 55, 75)).save(image_path, format="JPEG")
+    scene = {
+        "scene_index": 1,
+        "beat_id": "real",
+        "chapter": "Real render test",
+        "start_seconds": 0.0,
+        "duration_seconds": 2.0,
+        "audio_path": str(audio),
+        "audio_sha256": hashlib.sha256(audio.read_bytes()).hexdigest(),
+        "caption_text": "Real FFmpeg overlay test.",
+        "visual_direction": {
+            "scene": "Sample visual",
+            "kind": "chart",
+            "title_must": ["A measured comparison"],
+            "keywords": ["test", "values"],
+            "data": {
+                "chart": {
+                    "type": "bar",
+                    "title": "Sample values",
+                    "unit": "units",
+                    "points": [
+                        {"label": "A", "value": 4},
+                        {"label": "B", "value": 7},
+                    ],
+                }
+            },
+        },
+        "visual_asset": {
+            "path": str(image_path),
+            "sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
+        },
+    }
+    renderer = FFmpegPreviewRenderer.from_environment()
+    result = renderer.render(
+        {"publication_allowed": False, "scenes": [scene]},
+        tmp_path / "real-render",
+        audio_root=audio_root,
+        asset_root=asset_root,
+        width=640,
+        height=360,
+        fps=24,
+    )
+    probe = subprocess.run(
+        [
+            shutil.which("ffprobe"), "-v", "error",
+            "-show_entries", "format=duration:stream=codec_type,width,height",
+            "-of", "json", result["video_path"],
+        ],
+        capture_output=True, text=True, check=True, timeout=30,
+    )
+    metadata = json.loads(probe.stdout)
+    assert result["graphics_scene_count"] == 1
+    assert result["chart_scene_count"] == 1
+    assert metadata["format"]["duration"]
+    assert any(stream.get("codec_type") == "video" for stream in metadata["streams"])
+    assert any(stream.get("codec_type") == "audio" for stream in metadata["streams"])
