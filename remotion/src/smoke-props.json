@@ -5,7 +5,7 @@
       "id": "intro",
       "chapter": "REMOTION ENGINE",
       "title": "Motion graphics, built from data",
-      "caption": "A real Remotion render with animated typography and a data-driven chart.",
+      "caption": "A real Remotion render with animated typography and a data-driven chart. This deliberately longer caption checks that the text stays inside its own column.",
       "duration_seconds": 4,
       "chart": {
         "title": "Sample values",
