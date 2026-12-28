@@ -255,6 +255,17 @@ class RemotionPreviewRenderer:
                 )
                 copied_media.append(visual_record)
 
+            video_src = None
+            video_asset = scene.get("video_asset_candidate")
+            if video_asset is not None:
+                video_src, video_record = _copy_verified(
+                    video_asset.get("path"), video_asset.get("sha256"),
+                    approved_root=asset_base, public_root=public_root,
+                    subdirectory="videos", label="Moving footage",
+                    allowed_extensions={".mp4"},
+                )
+                copied_media.append(video_record)
+
             direction = scene.get("visual_direction", {})
             data = direction.get("data", {}) if isinstance(direction, dict) else {}
             chart = _chart_props(data)
@@ -278,6 +289,8 @@ class RemotionPreviewRenderer:
             }
             if visual_src:
                 props_scene["visual_src"] = visual_src
+            if video_src:
+                props_scene["video_src"] = video_src
             if chart:
                 props_scene["chart"] = chart
             if diagram:
@@ -366,6 +379,7 @@ class RemotionPreviewRenderer:
             "probed_duration_seconds": round(format_duration, 3),
             "scene_count": len(scenes),
             "missing_visual_count": missing_visuals,
+            "moving_footage_scene_count": sum(bool(item.get("video_src")) for item in props_scenes),
             "copied_media": copied_media,
             "publication_allowed": False,
         }
@@ -378,6 +392,7 @@ class RemotionPreviewRenderer:
             "caption_path": str(caption_path),
             "scene_count": len(scenes),
             "missing_visual_count": missing_visuals,
+            "moving_footage_scene_count": sum(bool(item.get("video_src")) for item in props_scenes),
             "duration_seconds": round(duration, 3),
             "probed_duration_seconds": round(format_duration, 3),
             "video_codec": video_stream["codec_name"],
