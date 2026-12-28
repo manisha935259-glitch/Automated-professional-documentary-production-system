@@ -2,6 +2,7 @@ import hashlib
 import json
 import math
 import os
+import subprocess
 import struct
 import wave
 from pathlib import Path
@@ -111,6 +112,11 @@ def test_remotion_adapter_copies_verified_media_and_builds_props(tmp_path):
     assert result["publication_allowed"] is False
     assert result["scene_count"] == 1
     assert result["missing_visual_count"] == 0
+    assert result["moving_footage_scene_count"] == 1
+    assert result["short_video_fallback_count"] == 0
+    manifest = json.loads(Path(result["manifest_path"]).read_text())
+    assert manifest["video_source_metadata"][0]["video_codec"] == "h264"
+    assert manifest["video_source_metadata"][0]["playback_decision"] == "play_from_start_full_scene_coverage"
     assert result["video_codec"] == "h264"
     assert result["audio_codec"] == "aac"
     assert result["probed_duration_seconds"] == 2.0
@@ -218,6 +224,26 @@ def test_real_remotion_render_contains_narration_and_visual(tmp_path):
     draw.rectangle((380, 80, 590, 300), fill=(35, 110, 145))
     image.save(image_path, format="JPEG", quality=90)
     timeline["scenes"][0]["visual_asset"]["sha256"] = hashlib.sha256(image_path.read_bytes()).hexdigest()
+
+    # Generate a tiny, synthetic H.264 clip so CI exercises the real Remotion
+    # Video component and media-copy path without downloading copyrighted footage.
+    video_path = tmp_path / "assets" / "moving-test-pattern.mp4"
+    video_path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-f", "lavfi", "-i",
+            "testsrc2=size=640x360:rate=24:duration=2",
+            "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", str(video_path),
+        ],
+        check=True, capture_output=True, text=True, timeout=60,
+    )
+    timeline["scenes"][0]["video_asset_candidate"] = {
+        "asset_id": "synthetic-moving-footage",
+        "path": str(video_path),
+        "sha256": hashlib.sha256(video_path.read_bytes()).hexdigest(),
+        "media_type": "video",
+    }
 
     renderer = RemotionPreviewRenderer.from_environment()
     result = renderer.render(

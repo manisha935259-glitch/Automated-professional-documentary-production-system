@@ -16,7 +16,7 @@ Turn discovered NASA candidates into bounded, locally cached preview derivatives
 
 ## Important limits
 
-- Only preview derivatives are downloaded. Original-resolution media and video downloads are not implemented.
+- NASA still-image previews and bounded MP4 video derivatives are downloaded to local content-addressed caches. Video derivatives are capped at 200 MiB by default.
 - Every item remains `review_required`; preparation does not grant permission to publish or use commercially.
 - The manifest explicitly marks each item `preview_only_not_cleared_for_publication` and the worker output sets `publication_allowed: false`.
 - No external media is added to the Git repository.
@@ -31,7 +31,7 @@ Tests cover valid JPEG preparation, content-addressed caching, URL allowlisting,
 
 The NASA Image and Video Library discovery adapter now searches both `media_type=image` and `media_type=video` for each distinct visual query. The persisted discovery result keeps image and video provider results separately and reports media-type counts to the worker. Video catalogue records preserve the NASA source URL and preview thumbnail URL, while rights remain review-required.
 
-Important boundary: the video preview URL is a thumbnail, not the MP4 footage. This increment discovers candidate videos only; it does not yet fetch the NASA asset manifest, download video files, transcode proxies, inspect clip duration/resolution, or attach selected video clips to the Remotion timeline. The preparation stage still downloads bounded image previews only. These steps must be implemented and tested before a moving-footage candidate can be used in a rendered documentary.
+Important boundary: the video preview URL is a thumbnail, not the MP4 footage. The separate video preparation stage fetches the NASA asset manifest and downloads an approved NASA-hosted MP4 derivative; it does not mistake the thumbnail for video.
 
 
 ## Bounded MP4 preparation and timeline handoff
@@ -42,6 +42,6 @@ Added `NASAVideoPreparer` alongside the existing still-image preview preparer. F
 3. Downloads with a 200 MiB default upper bound, streams to a temporary file, checks the MP4 `ftyp` signature, computes SHA-256 and stores the file in a content-addressed cache.
 4. Records source URL, selected MP4 URL, title, description, file hash, rights-review status and explicit non-publication gate.
 
-The worker now routes still-image candidates only to the image preparer and video candidates only to the MP4 preparer, then writes one combined manifest. Scene assembly keeps the still image as the current Remotion visual and separately attaches the best-matching prepared video as `video_asset_candidate`. That candidate is deliberately marked `prepared_pending_remotion_video_support`: the current Remotion composition does not yet play moving video clips, so this increment does not pretend the downloaded clip is already visible in the rendered MP4.
+The worker routes still-image candidates to the image preparer and video candidates to the MP4 preparer, then writes one combined manifest. Scene assembly attaches the best-matching prepared video as `video_asset_candidate`. The Remotion composition plays a validated clip as a muted background, with the still image retained as fallback. The adapter verifies the copied file hash and probes source duration, H.264 codec, dimensions and frame rate. Clips shorter than the scene are not frozen or looped; they fall back to the still image.
 
-The video is now downloaded and stored, but duration, frame size, frame rate, codec suitability, trimming, audio-track handling and actual Remotion video playback remain the next integration gate. Rights remain review-required; no downloaded file is automatically approved for publication.
+CI now has a real Remotion integration test that generates a short synthetic H.264 test-pattern MP4 with FFmpeg, passes it through the adapter, renders the composition and verifies the resulting MP4 plus the source-video metadata. This validates the actual moving-video playback path without downloading external footage. Rights for NASA assets remain review-required; no downloaded file is automatically approved for publication.
