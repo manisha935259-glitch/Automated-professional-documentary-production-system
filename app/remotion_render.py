@@ -265,8 +265,16 @@ class RemotionPreviewRenderer:
                 "id": str(scene.get("beat_id") or "scene-" + str(index)),
                 "chapter": str(scene.get("chapter") or "DOCUMENTARY"),
                 "title": _scene_title(scene),
+                "caption": str(scene.get("caption_text") or ""),
                 "duration_seconds": float(duration),
                 "audio_src": audio_src,
+                "visual_style": scene.get("editorial_shot_plan", {
+                    "archetype": "editorial_bridge",
+                    "motion_preset": "restrained_title_reveal",
+                    "mask_preset": "clean_graphic_reveal",
+                    "grade_preset": "neutral_documentary",
+                    "layout": "full_bleed_editorial",
+                }),
             }
             if visual_src:
                 props_scene["visual_src"] = visual_src
