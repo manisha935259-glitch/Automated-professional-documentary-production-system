@@ -232,7 +232,9 @@ def assemble_scene_timeline(
             "transition_in": shot_plan["transition_in"],
             "transition_out": shot_plan["transition_out"],
             "review_flags": [
-                "preview_asset_rights_review_required" if visual_asset else "visual_asset_missing",
+                "preview_asset_rights_review_required" if visual_asset
+                else "video_asset_pending_renderer_support" if video_asset_candidate
+                else "visual_asset_missing",
                 "caption_timing_not_word_aligned",
                 *shot_plan["review_flags"],
             ],
