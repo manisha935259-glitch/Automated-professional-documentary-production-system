@@ -189,6 +189,7 @@ def assemble_scene_timeline(
                 "scene": show.get("scene", "") if isinstance(show, dict) else "",
                 "show_type": show.get("type", "unknown") if isinstance(show, dict) else "unknown",
                 "keywords": visual.get("keywords", []) if isinstance(visual, dict) else [],
+                "title_must": visual.get("title_must", []) if isinstance(visual, dict) else [],
                 "must": visual.get("must", []) if isinstance(visual, dict) else [],
                 "avoid": visual.get("avoid", []) if isinstance(visual, dict) else [],
                 "kind": visual.get("kind", "unknown") if isinstance(visual, dict) else "unknown",
