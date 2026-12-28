@@ -96,7 +96,7 @@ class FFprobeInspector:
         command = [
             self.executable, "-v", "error",
             "-show_entries",
-            "format=duration:stream=codec_type,codec_name,width,height",
+            "format=duration:stream=codec_type,codec_name,width,height,duration,duration_ts,time_base,start_time",
             "-of", "json", str(video_path),
         ]
         try:
@@ -213,6 +213,36 @@ def run_preview_quality_check(
             raise QualityCheckError("Audio/video stream start_time metadata invalid hai.") from exc
         if abs(video_start - audio_start) > 0.25:
             raise QualityCheckError("Audio aur video stream start-time sync tolerance se bahar hai.")
+    def stream_duration(stream: dict[str, Any], label: str) -> float | None:
+        raw_duration = stream.get("duration")
+        if raw_duration not in (None, "N/A", ""):
+            try:
+                value = float(raw_duration)
+            except (TypeError, ValueError) as exc:
+                raise QualityCheckError(f"{label} stream duration metadata invalid hai.") from exc
+            if value <= 0:
+                raise QualityCheckError(f"{label} stream duration zero ya negative hai.")
+            return value
+        duration_ts = stream.get("duration_ts")
+        time_base = stream.get("time_base")
+        if duration_ts is not None and time_base:
+            try:
+                numerator, denominator = str(time_base).split("/", 1)
+                value = float(duration_ts) * float(numerator) / float(denominator)
+            except (TypeError, ValueError, ZeroDivisionError) as exc:
+                raise QualityCheckError(f"{label} stream duration_ts/time_base invalid hai.") from exc
+            if value <= 0:
+                raise QualityCheckError(f"{label} stream duration zero ya negative hai.")
+            return value
+        return None
+    video_stream_duration = stream_duration(video_stream, "Video")
+    audio_stream_duration = stream_duration(audio_stream, "Audio")
+    if video_stream_duration is not None and audio_stream_duration is not None:
+        stream_tolerance = max(0.25, min(0.5, duration * 0.01)) if "duration" in locals() else 0.5
+        if abs(video_stream_duration - audio_stream_duration) > stream_tolerance:
+            raise QualityCheckError("Audio aur video stream duration mein sync mismatch hai.")
+    if audio_stream_duration is not None and abs(audio_stream_duration - float(metadata.get("format", {}).get("duration", audio_stream_duration))) > 0.5:
+        raise QualityCheckError("Narration/audio stream poore MP4 duration ko cover nahi karti.")
     if video_stream.get("codec_name") != "h264" or audio_stream.get("codec_name") != "aac":
         raise QualityCheckError("Preview codec H.264 video aur AAC audio hona chahiye.")
     width = int(video_stream.get("width", 0))
@@ -285,7 +315,7 @@ def run_preview_quality_check(
         "signal_analysis": signal_result,
         "technical_checks_passed": [
             "mp4_container_signature", "video_sha256", "video_stream", "audio_stream",
-            "h264_aac_codecs", "audio_video_start_time_sync", "minimum_resolution", "timeline_duration", "scene_count",
+            "h264_aac_codecs", "audio_video_start_time_sync", "audio_video_stream_duration_sync", "audio_stream_full_duration", "minimum_resolution", "timeline_duration", "scene_count",
             "render_manifest_consistency", "srt_cues", "caption_text_matches_narration",
             "caption_timing_matches_timeline", "black_frame_analysis", "silence_analysis",
         ],

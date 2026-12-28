@@ -51,8 +51,8 @@ def create_render_inputs(tmp_path, missing_visuals=0):
     metadata = {
         "format": {"duration": "3.0"},
         "streams": [
-            {"codec_type": "video", "codec_name": "h264", "width": 1280, "height": 720},
-            {"codec_type": "audio", "codec_name": "aac", "sample_rate": "22050"},
+            {"codec_type": "video", "codec_name": "h264", "width": 1280, "height": 720, "duration": "3.0"},
+            {"codec_type": "audio", "codec_name": "aac", "sample_rate": "22050", "duration": "3.0"},
         ],
     }
     return render_root, timeline, render_output, metadata
@@ -268,3 +268,34 @@ def test_accepts_audio_video_stream_start_time_within_tolerance(tmp_path):
         timeline, render_output, render_root=root, inspector=inspector(metadata)
     )
     assert "audio_video_start_time_sync" in result["technical_checks_passed"]
+
+
+def test_rejects_audio_stream_that_ends_before_video(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    metadata["streams"][0]["duration"] = "3.0"
+    metadata["streams"][1]["duration"] = "2.2"
+    with pytest.raises(QualityCheckError, match="stream duration mein sync mismatch"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata)
+        )
+
+
+def test_accepts_audio_video_stream_durations_within_tolerance(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    metadata["streams"][0]["duration"] = "3.0"
+    metadata["streams"][1]["duration"] = "2.9"
+    result = run_preview_quality_check(
+        timeline, render_output, render_root=root, inspector=inspector(metadata)
+    )
+    assert "audio_video_stream_duration_sync" in result["technical_checks_passed"]
+    assert "audio_stream_full_duration" in result["technical_checks_passed"]
+
+
+def test_reads_stream_duration_from_duration_ts_and_time_base(tmp_path):
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    metadata["streams"][0].update({"duration_ts": 3000, "time_base": "1/1000"})
+    metadata["streams"][1].update({"duration_ts": 3000, "time_base": "1/1000"})
+    result = run_preview_quality_check(
+        timeline, render_output, render_root=root, inspector=inspector(metadata)
+    )
+    assert "audio_video_stream_duration_sync" in result["technical_checks_passed"]
