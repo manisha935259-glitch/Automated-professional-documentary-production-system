@@ -43,3 +43,12 @@ def test_unknown_beat_uses_safe_editorial_bridge():
     assert result["archetype"] == "editorial_bridge"
     assert result["motion_preset"] == "restrained_title_reveal"
     assert "verify_visual_matches_narration" in result["review_flags"]
+
+
+def test_narrative_role_cues_are_recorded_without_rewriting_text():
+    hook = plan_editorial_shot({**beat(), "text": "What if the Moon had no atmosphere?"})
+    contrast = plan_editorial_shot({**beat(), "text": "But the surface tells another story."})
+    explanation = plan_editorial_shot({**beat(), "text": "This happens because gravity shapes the debris."})
+    assert hook["story_role"] == "hook"
+    assert contrast["story_role"] == "contrast"
+    assert explanation["story_role"] == "explanation"
