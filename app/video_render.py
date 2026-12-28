@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.narration_audio import inspect_wav
+from app.visual_graphics import create_scene_overlay
 
 
 class RenderError(RuntimeError):
@@ -126,6 +127,7 @@ class FFmpegPreviewRenderer:
         segment_paths: list[Path] = []
         missing_visuals = 0
         total_duration = 0.0
+        overlay_manifests: list[dict[str, Any]] = []
 
         with tempfile.TemporaryDirectory(prefix="doc-render-", dir=destination) as temp_dir:
             temp_root = Path(temp_dir)
@@ -143,6 +145,9 @@ class FFmpegPreviewRenderer:
                     raise RenderError(f"Scene {index} audio duration timeline se match nahi karti.")
 
                 segment = temp_root / f"scene_{index:04d}.mp4"
+                overlay_path = temp_root / f"overlay_{index:04d}.png"
+                overlay_manifest = create_scene_overlay(scene, overlay_path, width=width, height=height, scene_number=index, total_scenes=len(scenes))
+                overlay_manifests.append(overlay_manifest)
                 asset = scene.get("visual_asset")
                 if asset:
                     image_path = _safe_file(asset.get("path"), asset_base, f"Scene {index} visual")
@@ -169,9 +174,12 @@ class FFmpegPreviewRenderer:
 
                 command = [
                     self.executable, "-y", *video_input,
+                    "-loop", "1", "-framerate", str(fps), "-i", str(overlay_path),
                     "-i", str(audio_path),
-                    "-vf", video_filter,
-                    "-map", "0:v:0", "-map", "1:a:0",
+                    "-filter_complex",
+                    f"[0:v]{video_filter}[base];[1:v]format=rgba[overlay];"
+                    "[base][overlay]overlay=0:0:format=auto,format=yuv420p[vout]",
+                    "-map", "[vout]", "-map", "2:a:0",
                     "-t", f"{duration:.3f}",
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
                     "-pix_fmt", "yuv420p",
@@ -220,6 +228,9 @@ class FFmpegPreviewRenderer:
             "caption_path": str(srt_path),
             "scene_count": len(scenes),
             "missing_visual_count": missing_visuals,
+            "graphics_engine": "editorial_lower_third_v1",
+            "graphics_scene_count": len(overlay_manifests),
+            "graphics_types": sorted({item["graphic_type"] for item in overlay_manifests}),
             "duration_seconds": round(total_duration, 3),
             "resolution": f"{width}x{height}",
             "fps": fps,
@@ -227,7 +238,7 @@ class FFmpegPreviewRenderer:
             "render_kind": "preview_only",
             "publication_allowed": False,
             "warnings": [
-                "Preview uses still images with a subtle Ken Burns zoom; no motion graphics or 3D scenes are rendered.",
+                "Preview uses still images with subtle Ken Burns movement and generated chapter/title/keyword lower-thirds; advanced motion graphics and 3D scenes are not rendered.",
                 "Captions are provided as an SRT sidecar and are not word-aligned.",
                 "Missing visuals render as a neutral slate and must be fixed before publication.",
                 "All NASA preview assets remain rights-review-required.",
