@@ -12,13 +12,15 @@
   2. Scene planning calls the existing validated planner service.
   3. Research runs the existing heuristic candidate extractor. Its output is explicitly marked unverified; this is not web research or fact verification.
   4. Asset discovery calls the NASA Image and Video Library adapter, saves provenance, and retains rights-review flags. Partial discovery is recorded as partial.
+  5. Asset preparation downloads bounded NASA preview derivatives into a SHA-256 cache and writes rights-pending manifests.
+  6. Narration audio generates one WAV per original JSON beat through local Piper when a voice model is configured; absent configuration blocks the job explicitly.
 - Existing matching outputs are reused when their script fingerprints match, reducing duplicate work after restarts.
-- At the first stage without a real adapter (currently asset preparation), the job is marked `blocked` with `STAGE_EXECUTOR_NOT_IMPLEMENTED`. It is not marked completed.
+- At the first stage without a real adapter (currently scene assembly), the job is marked `blocked` with `STAGE_EXECUTOR_NOT_IMPLEMENTED`. It is not marked completed.
 - Run the worker with `python -m app.worker`. Keep it running as a separate process alongside the web app.
 
 ## Deliberate limits
 
-The worker does not yet download/prepare assets, create narration audio, build motion graphics or 3D scenes, assemble a timeline, render video, or run final QC. It will stop at the first missing engine. The research stage only extracts candidate claims; authoritative source search and verification remain future work. NASA candidates are not automatically rights-cleared.
+The worker does not yet create a combined narration mix, build motion graphics or 3D scenes, assemble a timeline, render video, or run final QC. It will stop at the first missing engine. The research stage only extracts candidate claims; authoritative source search and verification remain future work. NASA candidates are not automatically rights-cleared.
 
 ## Tests
 
