@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 from pathlib import Path
 from typing import Any
@@ -158,6 +157,9 @@ def assemble_scene_timeline(
             asset_path = _safe_child_path(
                 selected.get("local_path"), asset_base, f"Beat {beat_id} visual"
             )
+            asset_digest = hashlib.sha256(asset_path.read_bytes()).hexdigest()
+            if selected.get("sha256") != asset_digest:
+                raise SceneAssemblyError(f"Beat {beat_id} visual asset checksum mismatch.")
             used_ids.add(str(selected.get("asset_id", "")))
             visual_asset = {
                 "asset_id": str(selected.get("asset_id", "")),
