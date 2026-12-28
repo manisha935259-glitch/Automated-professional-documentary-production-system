@@ -157,7 +157,7 @@ def main() -> int:
     # Importing the app initializes the same configured database and schema.
     from app import main as application
 
-    queue = SQLiteJobQueue(application.DB_PATH, lease_seconds=args.lease_seconds)
+    application.init_db()\n    queue = SQLiteJobQueue(application.DB_PATH, lease_seconds=args.lease_seconds)
 
     def adapter_not_configured(lease: JobLease) -> None:
         print(
