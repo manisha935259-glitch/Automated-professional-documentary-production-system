@@ -20,7 +20,9 @@ from app.planner_provider import build_scene_planner_provider
 from app.claim_extractor import HeuristicClaimExtractor
 from app.research import ResearchReport, validate_claims_against_script
 from app.script_json import parse_documentary_json
-from app.asset_discovery import NASAImageLibraryProvider, discover_documentary_assets
+from app.asset_discovery import (
+    NASAImageLibraryProvider, discover_documentary_assets, discover_documentary_media,
+)
 from app.production_pipeline import (
     ProductionJob, StageState, create_production_job, start_stage, complete_stage, validate_job_state,
 )
@@ -452,9 +454,10 @@ def run_asset_discovery(
     try:
         documentary = json.loads(raw_json)
         parse_documentary_json(raw_json)
-        result = discover_documentary_assets(
-            documentary,
-            provider or NASAImageLibraryProvider(),
+        result = (
+            discover_documentary_assets(documentary, provider)
+            if provider is not None
+            else discover_documentary_media(documentary)
         )
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=f"Asset discovery input invalid hai: {exc}") from exc
