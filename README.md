@@ -56,9 +56,9 @@ The separate worker process is started with:
 python -m app.worker
 ```
 
-The worker currently executes scene planning, heuristic research-candidate extraction, NASA asset discovery/preparation and the local Piper narration stage when configured. It records outputs and provenance, recovers interrupted stages, and stops with a visible `blocked` status at the first engine that has not yet been implemented. It does not pretend that a blocked job is complete.
+The worker currently executes scene planning, heuristic research-candidate extraction, NASA asset discovery/preparation and the local Piper narration stage when configured, and scene timeline assembly. It records outputs and provenance, recovers interrupted stages, and stops with a visible `blocked` status at the first engine that has not yet been implemented. It does not pretend that a blocked job is complete.
 
-NASA discovery results require item-level rights and attribution review. Research candidates remain unverified. NASA preview preparation is connected with bounded downloads, SHA-256 cache and rights-pending manifests. Local Piper narration audio now generates one validated WAV per JSON beat when a voice model is configured. Word alignment, pronunciation controls, final audio mix, rights clearance, 3D/motion graphics, timeline assembly, rendering and QC remain incomplete.
+NASA discovery results require item-level rights and attribution review. Research candidates remain unverified. NASA preview preparation is connected with bounded downloads, SHA-256 cache and rights-pending manifests. Local Piper narration audio now generates one validated WAV per JSON beat when a voice model is configured. Word alignment, pronunciation controls, final audio mix, rights clearance, 3D/motion graphics, rendered transitions/captions, final video rendering and QC remain incomplete. Scene assembly currently produces a JSON timeline manifest only.
 
 ## Run tests
 
