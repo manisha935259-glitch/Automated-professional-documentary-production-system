@@ -11,7 +11,7 @@ export type DocumentaryScene = {
   visual_src?: string; video_src?: string; audio_src?: string;
   visual_style?: {
     archetype?: string; motion_preset?: string; mask_preset?: string;
-    grade_preset?: string; layout?: string;
+    grade_preset?: string; layout?: string; transition_in?: string; transition_out?: string;
   };
   chart?: { title: string; unit?: string; points: ChartPoint[] };
   diagram?: { title: string; nodes: { id: string; label: string }[] };
@@ -55,11 +55,25 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
     extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.out(Easing.quad),
   });
   const motionPreset = scene.visual_style?.motion_preset ?? "subtle_dolly";
-  const zoomOut = motionPreset === "measured_camera_drift" || motionPreset === "slow_detail_push";
-  const imageScale = interpolate(frame, [0, Math.max(1, durationInFrames)], zoomOut
-    ? [editorial.motion.imageScaleFrom, editorial.motion.imageScaleTo]
-    : [editorial.motion.imageScaleTo, editorial.motion.imageScaleFrom],
+  const sceneFrames = Math.max(1, Math.ceil(Math.max(0.5, scene.duration_seconds) * fps));
+  const zoomOut = motionPreset === "measured_camera_drift";
+  const detailPush = motionPreset === "slow_detail_push";
+  const imageScale = interpolate(frame, [0, sceneFrames], zoomOut
+    ? [1.07, 1.015]
+    : detailPush ? [1.12, 1.22] : [1.015, 1.075],
     { extrapolateRight: "clamp" });
+  const panX = interpolate(frame, [0, sceneFrames], motionPreset === "measured_camera_drift"
+    ? [1.2, -1.2] : motionPreset === "slow_detail_push" ? [-1.4, 1.4] : [0, 0.6],
+    { extrapolateRight: "clamp" });
+  const panY = interpolate(frame, [0, sceneFrames], motionPreset === "slow_detail_push"
+    ? [0.8, -0.8] : [0, 0], { extrapolateRight: "clamp" });
+  const transitionFrames = Math.min(Math.round(fps * 0.35), Math.floor(sceneFrames / 3));
+  const fadeIn = scene.visual_style?.transition_in === "dissolve";
+  const fadeOut = scene.visual_style?.transition_out === "dissolve";
+  const transitionOpacity = interpolate(frame,
+    [0, Math.max(1, transitionFrames), Math.max(1, sceneFrames - transitionFrames), sceneFrames],
+    [fadeIn ? 0 : 1, 1, 1, fadeOut ? 0 : 1],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const gradePreset = scene.visual_style?.grade_preset ?? "neutral_documentary";
   const photoFilter = gradePreset === "warm_neutral"
     ? "saturate(.82) sepia(.08) contrast(1.06) brightness(.8)"
@@ -77,13 +91,13 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
   const titleSize = Math.min(width * (sidePanel ? 0.054 : 0.062), height * 0.105);
 
   return (
-    <AbsoluteFill style={{ backgroundColor: editorial.color.ink, color: editorial.color.paper, fontFamily: editorial.font.body }}>
+    <AbsoluteFill style={{ backgroundColor: editorial.color.ink, color: editorial.color.paper, fontFamily: editorial.font.body, opacity: transitionOpacity }}>
       {scene.audio_src ? <Audio src={staticFile(scene.audio_src)} /> : null}
       {scene.video_src || scene.visual_src ? (
         <AbsoluteFill style={{ overflow: "hidden" }}>
           {scene.video_src ? (
             <Video src={staticFile(scene.video_src)} muted volume={0} style={{
-              width, height, objectFit: "cover", transform: "scale(" + imageScale + ")",
+              width, height, objectFit: "cover", transform: "scale(" + imageScale + ") translate(" + panX + "%," + panY + "%)",
               filter: photoFilter, clipPath: photoClip,
             }} />
           ) : scene.visual_src ? (
