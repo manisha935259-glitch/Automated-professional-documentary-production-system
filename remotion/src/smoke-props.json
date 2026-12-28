@@ -33,6 +33,38 @@
         "mask_preset": "clean_graphic_reveal",
         "layout": "split_editorial"
       }
+    },
+    {
+      "id": "process",
+      "chapter": "HOW IT WORKS",
+      "title": "A process, made visible",
+      "caption": "Each stage appears in sequence so the viewer can follow the chain without losing the larger story.",
+      "duration_seconds": 4,
+      "diagram": {
+        "title": "From signal to image",
+        "nodes": [
+          {
+            "id": "capture",
+            "label": "Collect the incoming signal"
+          },
+          {
+            "id": "process",
+            "label": "Process and calibrate the data"
+          },
+          {
+            "id": "reconstruct",
+            "label": "Reconstruct the final image"
+          }
+        ]
+      },
+      "visual_style": {
+        "motion_preset": "measured_camera_drift",
+        "transition_in": "dissolve",
+        "transition_out": "dissolve",
+        "grade_preset": "neutral_documentary",
+        "mask_preset": "soft_directional_reveal",
+        "layout": "split_editorial"
+      }
     }
   ],
   "fps": 24
