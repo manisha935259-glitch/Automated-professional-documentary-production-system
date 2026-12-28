@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 from app.asset_preparation import NASAAssetPreparer, write_preparation_manifest
-
+from app.narration_audio import (\n    PiperCLIProvider, TTSProviderNotConfigured, synthesize_documentary_beats, write_audio_manifest,\n)\n
 
 @dataclass(frozen=True)
 class JobLease:
@@ -241,6 +241,7 @@ def process_production_job(lease: JobLease) -> None:
         "research": lambda: _research_output(application, job),
         "asset_discovery": lambda: _asset_discovery_output(application, job),
         "asset_preparation": lambda: _asset_preparation_output(application, job),
+        "narration_audio": lambda: _narration_audio_output(application, job),
     }
 
     for stage_name in PIPELINE_STAGES:
@@ -263,6 +264,11 @@ def process_production_job(lease: JobLease) -> None:
             output = adapter()
             complete_stage(job, stage_name, output)
             _save_job(application, job)
+        except TTSProviderNotConfigured as exc:
+            stage.output = {"blocked_reason": "TTS_PROVIDER_NOT_CONFIGURED", "message": str(exc)}
+            job.status = "blocked"
+            _save_job(application, job)
+            return
         except Exception as exc:
             if stage.status == "running":
                 fail_stage(job, stage_name, "STAGE_EXECUTION_FAILED", str(exc)[:1000])
@@ -350,6 +356,34 @@ def _asset_preparation_output(application, job) -> dict:
         "preparation_status": result["status"],
         "rights_status": "review_required",
         "publication_allowed": False,
+    }
+
+
+def _narration_audio_output(application, job) -> dict:
+    """Generate one WAV per original JSON beat using configured local Piper."""
+    with application.connect_db() as connection:
+        row = connection.execute(
+            "SELECT source_payload_json, source_payload_sha256 FROM scripts "
+            "WHERE id = ? AND project_id = ?",
+            (job.script_id, job.project_id),
+        ).fetchone()
+    if row is None or not row["source_payload_json"]:
+        raise RuntimeError("Original documentary JSON payload nahi mila.")
+    import hashlib
+    expected = hashlib.sha256(row["source_payload_json"].encode("utf-8")).hexdigest()
+    if expected != row["source_payload_sha256"]:
+        raise RuntimeError("Original JSON fingerprint mismatch; narration audio stopped.")
+    provider = PiperCLIProvider.from_environment()
+    audio_root = Path(application.DATA_DIR) / "audio" / job.job_id
+    result = synthesize_documentary_beats(row["source_payload_json"], provider, audio_root / "beats")
+    manifest = write_audio_manifest(result, audio_root / "audio_manifest.json")
+    return {
+        "manifest_path": str(manifest),
+        "provider_id": result["provider_id"],
+        "voice_model": result["voice_model"],
+        "beat_count": result["beat_count"],
+        "narration_preserved": result["narration_preserved"],
+        "combined_audio_created": False,
     }
 
 
