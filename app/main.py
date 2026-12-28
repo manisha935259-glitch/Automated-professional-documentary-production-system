@@ -20,7 +20,9 @@ from app.planner_provider import build_scene_planner_provider
 from app.claim_extractor import HeuristicClaimExtractor
 from app.research import ResearchReport, validate_claims_against_script
 from app.script_json import parse_documentary_json
-from app.production_pipeline import (\n    ProductionJob, StageState, create_production_job, start_stage, complete_stage, validate_job_state,\n)\n
+from app.production_pipeline import (
+    ProductionJob, StageState, create_production_job, start_stage, complete_stage, validate_job_state,
+)
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("DOCUMENTARY_DATA_DIR", APP_DIR.parent / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
