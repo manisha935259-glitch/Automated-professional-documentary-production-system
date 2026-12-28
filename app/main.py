@@ -133,6 +133,8 @@ def init_db() -> None:
         script_columns = {row["name"] for row in conn.execute("PRAGMA table_info(scripts)")}
         if "source_payload_json" not in script_columns:
             conn.execute("ALTER TABLE scripts ADD COLUMN source_payload_json TEXT")
+        if "source_payload_sha256" not in script_columns:
+            conn.execute("ALTER TABLE scripts ADD COLUMN source_payload_sha256 TEXT")
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(analyses)")}
         if "approved_at" not in columns:
             conn.execute("ALTER TABLE analyses ADD COLUMN approved_at TEXT")
@@ -253,9 +255,13 @@ def save_script(project_id: str, text: str, source_kind: str, parent_script_id: 
         parent_id = parent_script_id if parent_script_id is not None else (None if latest is None else latest["id"])
         conn.execute(
             """INSERT INTO scripts
-            (id, project_id, version_number, original_text, content_sha256, source_kind, created_at, parent_version_id, source_payload_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (script_id, project_id, version, text, digest, source_kind, now_iso(), parent_id, source_payload_json),
+            (id, project_id, version_number, original_text, content_sha256, source_kind, created_at, parent_version_id, source_payload_json, source_payload_sha256)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                script_id, project_id, version, text, digest, source_kind, now_iso(), parent_id,
+                source_payload_json,
+                hashlib.sha256(source_payload_json.encode("utf-8")).hexdigest() if source_payload_json else None,
+            ),
         )
         # A new script version invalidates approvals and analyses tied to older versions.
         conn.execute(
@@ -396,7 +402,7 @@ def create_saved_production_job(project_id: str, script_id: str) -> dict[str, An
     """Create a queued job from the exact saved documentary JSON payload."""
     with connect_db() as conn:
         script = conn.execute(
-            "SELECT source_payload_json, content_sha256 FROM scripts WHERE id = ? AND project_id = ?",
+            "SELECT source_payload_json, source_payload_sha256 FROM scripts WHERE id = ? AND project_id = ?",
             (script_id, project_id),
         ).fetchone()
     if script is None:
@@ -441,7 +447,7 @@ def run_asset_discovery(
     if not raw_json:
         raise HTTPException(status_code=422, detail="Asset discovery ke liye canonical JSON script zaroori hai.")
     digest = hashlib.sha256(raw_json.encode("utf-8")).hexdigest()
-    if digest != hashlib.sha256(raw_json.encode("utf-8")).hexdigest():
+    if not script["source_payload_sha256"] or digest != script["source_payload_sha256"]:
         raise HTTPException(status_code=409, detail="Saved JSON fingerprint mismatch; asset discovery stopped.")
     try:
         documentary = json.loads(raw_json)
