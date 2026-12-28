@@ -72,6 +72,16 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
         },
     )
     monkeypatch.setattr(
+        worker_module, "_quality_check_output",
+        lambda application, job: {
+            "report_path": "data/qc/test/qc_report.json",
+            "qc_status": "passed_preview_only",
+            "technical_checks_passed": ["mp4_container_signature", "srt_cues"],
+            "scene_count": 1, "missing_visual_count": 0,
+            "publication_allowed": False,
+        },
+    )
+    monkeypatch.setattr(
         worker_module, "_render_output",
         lambda application, job: {
             "video_path": "data/renders/test/preview.mp4",
@@ -80,6 +90,16 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
             "scene_count": 1, "missing_visual_count": 0,
             "duration_seconds": 2.0, "resolution": "1280x720",
             "render_kind": "preview_only", "publication_allowed": False,
+        },
+    )
+    monkeypatch.setattr(
+        worker_module, "_quality_check_output",
+        lambda application, job: {
+            "report_path": "data/qc/test/qc_report.json",
+            "qc_status": "passed_preview_only",
+            "technical_checks_passed": ["mp4_container_signature", "srt_cues"],
+            "scene_count": 1, "missing_visual_count": 0,
+            "publication_allowed": False,
         },
     )
     monkeypatch.setattr(
@@ -116,8 +136,8 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
     process_production_job(lease)
 
     result = application.get_production_job(project["id"], payload["job_id"])
-    assert result["status"] == "blocked"
-    assert result["completed_stages"] == 8
+    assert result["status"] == "completed"
+    assert result["completed_stages"] == 9
     assert result["stages"][1]["output"]["analysis_id"] == "analysis-1"
     assert result["stages"][2]["output"]["verification"] == "candidate_extraction_only_unverified"
     assert result["stages"][3]["output"]["candidate_count"] == 2
@@ -129,8 +149,8 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
     assert result["stages"][6]["output"]["render_ready"] is False
     assert result["stages"][7]["status"] == "succeeded"
     assert result["stages"][7]["output"]["render_kind"] == "preview_only"
-    assert result["stages"][8]["status"] == "pending"
-    assert result["stages"][8]["output"]["blocked_reason"] == "STAGE_EXECUTOR_NOT_IMPLEMENTED"
+    assert result["stages"][8]["status"] == "succeeded"
+    assert result["stages"][8]["output"]["qc_status"] == "passed_preview_only"
 
 
 def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypatch):
@@ -167,6 +187,16 @@ def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypat
         },
     )
     monkeypatch.setattr(
+        worker_module, "_quality_check_output",
+        lambda application, job: {
+            "report_path": "data/qc/test/qc_report.json",
+            "qc_status": "passed_preview_only",
+            "technical_checks_passed": ["mp4_container_signature", "srt_cues"],
+            "scene_count": 1, "missing_visual_count": 0,
+            "publication_allowed": False,
+        },
+    )
+    monkeypatch.setattr(
         worker_module, "_render_output",
         lambda application, job: {
             "video_path": "data/renders/recovered/preview.mp4",
@@ -199,11 +229,11 @@ def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypat
     process_production_job(JobLease(payload["job_id"], "worker-b", 9999999999, 2))
 
     result = application.get_production_job(project["id"], payload["job_id"])
-    assert result["status"] == "blocked"
+    assert result["status"] == "completed"
     assert result["stages"][1]["status"] == "succeeded"
     assert result["stages"][1]["attempts"] == 2
     assert result["stages"][4]["status"] == "succeeded"
     assert result["stages"][5]["status"] == "succeeded"
     assert result["stages"][6]["status"] == "succeeded"
     assert result["stages"][7]["status"] == "succeeded"
-    assert result["stages"][8]["status"] == "pending"
+    assert result["stages"][8]["status"] == "succeeded"
