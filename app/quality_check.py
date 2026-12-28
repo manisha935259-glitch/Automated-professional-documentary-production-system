@@ -1,0 +1,213 @@
+"""Technical quality checks for preview MP4s and caption sidecars.
+
+QC validates file integrity, media streams, dimensions, duration and captions.
+It never clears licensing or marks a preview as publication-approved.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any, Callable
+
+
+class QualityCheckError(RuntimeError):
+    """Raised when rendered preview fails a required technical check."""
+
+
+class QCProviderNotConfigured(QualityCheckError):
+    """FFprobe is not available in the worker runtime."""
+
+
+_TIMESTAMP = re.compile(
+    r"(?P<h>\d{2}):(?P<m>\d{2}):(?P<s>\d{2}),(?P<ms>\d{3})"
+)
+
+
+def _seconds(value: str) -> float:
+    match = _TIMESTAMP.fullmatch(value.strip())
+    if not match:
+        raise QualityCheckError("SRT timestamp format invalid hai.")
+    return (
+        int(match.group("h")) * 3600
+        + int(match.group("m")) * 60
+        + int(match.group("s"))
+        + int(match.group("ms")) / 1000
+    )
+
+
+def inspect_srt(path: str | Path, expected_cues: int, media_duration: float) -> dict[str, Any]:
+    file_path = Path(path)
+    if not file_path.is_file() or file_path.stat().st_size == 0:
+        raise QualityCheckError("SRT caption file missing ya empty hai.")
+    content = file_path.read_text(encoding="utf-8-sig")
+    blocks = [block.strip() for block in re.split(r"\r?\n\s*\r?\n", content) if block.strip()]
+    cues = []
+    for block in blocks:
+        lines = block.splitlines()
+        if len(lines) < 3 or not lines[0].strip().isdigit():
+            raise QualityCheckError("SRT cue structure invalid hai.")
+        timing = lines[1].split("-->")
+        if len(timing) != 2:
+            raise QualityCheckError("SRT cue timing invalid hai.")
+        start = _seconds(timing[0])
+        end = _seconds(timing[1])
+        text = "\n".join(lines[2:]).strip()
+        if not text or end <= start:
+            raise QualityCheckError("SRT cue text ya duration invalid hai.")
+        if end > media_duration + 0.5:
+            raise QualityCheckError("SRT caption video duration se aage ja raha hai.")
+        if cues and start < cues[-1]["end_seconds"] - 0.02:
+            raise QualityCheckError("SRT captions overlap kar rahe hain.")
+        cues.append({"start_seconds": start, "end_seconds": end, "text": text})
+    if len(cues) != expected_cues:
+        raise QualityCheckError(
+            f"SRT cue count mismatch: expected {expected_cues}, found {len(cues)}."
+        )
+    return {"cue_count": len(cues), "duration_seconds": cues[-1]["end_seconds"]}
+
+
+class FFprobeInspector:
+    def __init__(
+        self,
+        *,
+        executable: str = "ffprobe",
+        timeout_seconds: int = 60,
+        runner: Callable[..., Any] = subprocess.run,
+    ):
+        self.executable = executable
+        self.timeout_seconds = timeout_seconds
+        self.runner = runner
+
+    @classmethod
+    def from_environment(cls) -> "FFprobeInspector":
+        executable = os.environ.get("FFPROBE_BIN", "ffprobe").strip() or "ffprobe"
+        if shutil.which(executable) is None and not Path(executable).is_file():
+            raise QCProviderNotConfigured(
+                "FFprobe executable nahi mila. FFmpeg package ke saath FFprobe install karein ya FFPROBE_BIN set karein."
+            )
+        return cls(executable=executable)
+
+    def inspect(self, video_path: Path) -> dict[str, Any]:
+        command = [
+            self.executable, "-v", "error",
+            "-show_entries",
+            "format=duration:stream=codec_type,codec_name,width,height",
+            "-of", "json", str(video_path),
+        ]
+        try:
+            result = self.runner(
+                command, capture_output=True, text=True,
+                timeout=self.timeout_seconds, check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise QualityCheckError("FFprobe inspection timeout ho gaya.") from exc
+        if result.returncode != 0:
+            raise QualityCheckError((getattr(result, "stderr", "") or "FFprobe failed.")[-1000:])
+        try:
+            payload = json.loads(result.stdout)
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise QualityCheckError("FFprobe ne valid JSON metadata nahi diya.") from exc
+        if not isinstance(payload, dict):
+            raise QualityCheckError("FFprobe metadata object nahi hai.")
+        return payload
+
+
+def run_preview_quality_check(
+    timeline: dict[str, Any],
+    render_output: dict[str, Any],
+    *,
+    render_root: str | Path,
+    inspector: FFprobeInspector,
+) -> dict[str, Any]:
+    if render_output.get("render_kind") != "preview_only":
+        raise QualityCheckError("QC ko preview-only render output chahiye.")
+    if render_output.get("publication_allowed") is not False:
+        raise QualityCheckError("Preview publication gate false hona chahiye.")
+    root = Path(render_root).resolve()
+    video = Path(str(render_output.get("video_path", ""))).resolve()
+    captions = Path(str(render_output.get("caption_path", ""))).resolve()
+    if not video.is_relative_to(root) or not video.is_file():
+        raise QualityCheckError("MP4 file approved render folder mein nahi mili.")
+    if not captions.is_relative_to(root) or not captions.is_file():
+        raise QualityCheckError("SRT file approved render folder mein nahi mili.")
+    if video.stat().st_size < 12 or video.read_bytes()[4:8] != b"ftyp":
+        raise QualityCheckError("MP4 container signature invalid hai.")
+    digest = hashlib.sha256(video.read_bytes()).hexdigest()
+    if render_output.get("video_sha256") != digest:
+        raise QualityCheckError("MP4 SHA-256 checksum mismatch.")
+
+    metadata = inspector.inspect(video)
+    streams = metadata.get("streams", [])
+    if not isinstance(streams, list):
+        raise QualityCheckError("FFprobe streams metadata invalid hai.")
+    video_streams = [stream for stream in streams if stream.get("codec_type") == "video"]
+    audio_streams = [stream for stream in streams if stream.get("codec_type") == "audio"]
+    if not video_streams or not audio_streams:
+        raise QualityCheckError("MP4 mein video aur audio dono streams honi chahiye.")
+    video_stream = video_streams[0]
+    audio_stream = audio_streams[0]
+    if video_stream.get("codec_name") != "h264" or audio_stream.get("codec_name") != "aac":
+        raise QualityCheckError("Preview codec H.264 video aur AAC audio hona chahiye.")
+    width = int(video_stream.get("width", 0))
+    height = int(video_stream.get("height", 0))
+    if width < 320 or height < 180:
+        raise QualityCheckError("Video resolution minimum preview size se kam hai.")
+    try:
+        duration = float(metadata.get("format", {}).get("duration"))
+    except (TypeError, ValueError) as exc:
+        raise QualityCheckError("MP4 duration metadata missing ya invalid hai.") from exc
+    if duration <= 0:
+        raise QualityCheckError("MP4 duration zero ya negative hai.")
+    expected_duration = float(timeline.get("timeline_duration_seconds", 0))
+    tolerance = max(0.5, expected_duration * 0.02)
+    if expected_duration <= 0 or abs(duration - expected_duration) > tolerance:
+        raise QualityCheckError("MP4 duration timeline se match nahi karti.")
+
+    scenes = timeline.get("scenes", [])
+    if not isinstance(scenes, list) or not scenes:
+        raise QualityCheckError("Timeline scenes missing hain.")
+    srt_result = inspect_srt(captions, len(scenes), duration)
+    missing_visuals = int(render_output.get("missing_visual_count", 0))
+    if missing_visuals < 0 or missing_visuals > len(scenes):
+        raise QualityCheckError("Missing visual count invalid hai.")
+    warnings = [
+        "Preview-only output hai; final publication approved nahi hai.",
+        "NASA preview assets ke item-level rights aur attribution abhi review hone baaki hain.",
+    ]
+    if missing_visuals:
+        warnings.append(f"{missing_visuals} scene(s) mein visual missing tha; neutral slate render hua.")
+    return {
+        "schema_version": "1.0",
+        "qc_engine": "ffprobe_preview_qc",
+        "qc_version": "1.0",
+        "status": "passed_with_warnings" if missing_visuals else "passed_preview_only",
+        "video_path": str(video),
+        "video_sha256": digest,
+        "duration_seconds": round(duration, 3),
+        "resolution": f"{width}x{height}",
+        "video_codec": video_stream["codec_name"],
+        "audio_codec": audio_stream["codec_name"],
+        "scene_count": len(scenes),
+        "caption_cue_count": srt_result["cue_count"],
+        "missing_visual_count": missing_visuals,
+        "technical_checks_passed": [
+            "mp4_container_signature", "video_sha256", "video_stream", "audio_stream",
+            "h264_aac_codecs", "minimum_resolution", "timeline_duration", "srt_cues",
+        ],
+        "publication_allowed": False,
+        "warnings": warnings,
+    }
+
+
+def write_qc_report(result: dict[str, Any], destination: str | Path) -> Path:
+    path = Path(destination)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temporary, path)
+    return path
