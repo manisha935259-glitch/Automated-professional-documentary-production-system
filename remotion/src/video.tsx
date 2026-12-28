@@ -217,7 +217,7 @@ export const DocumentaryPreview: React.FC<DocumentaryProps> = ({ scenes }) => {
   const { fps } = useVideoConfig();
   let offset = 0;
   const sequences = scenes.map((scene, index) => {
-    const duration = Math.max(1, Math.ceil(scene.duration_seconds * fps));
+    const duration = Math.max(1, Math.ceil(Math.max(0.5, scene.duration_seconds) * fps));
     const from = offset;
     offset += duration;
     return (
