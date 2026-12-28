@@ -25,3 +25,10 @@ Turn discovered NASA candidates into bounded, locally cached preview derivatives
 ## Verification
 
 Tests cover valid JPEG preparation, content-addressed caching, URL allowlisting, private IP rejection, redirect rejection, size caps, MIME/signature validation and manifest writing.
+
+
+## Moving-footage discovery increment
+
+The NASA Image and Video Library discovery adapter now searches both `media_type=image` and `media_type=video` for each distinct visual query. The persisted discovery result keeps image and video provider results separately and reports media-type counts to the worker. Video catalogue records preserve the NASA source URL and preview thumbnail URL, while rights remain review-required.
+
+Important boundary: the video preview URL is a thumbnail, not the MP4 footage. This increment discovers candidate videos only; it does not yet fetch the NASA asset manifest, download video files, transcode proxies, inspect clip duration/resolution, or attach selected video clips to the Remotion timeline. The preparation stage still downloads bounded image previews only. These steps must be implemented and tested before a moving-footage candidate can be used in a rendered documentary.
