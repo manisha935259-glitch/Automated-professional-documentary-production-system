@@ -52,6 +52,15 @@ def make_timeline(tmp_path: Path, *, with_visual: bool = True):
 def fake_runner(calls):
     def run(command, **kwargs):
         calls.append((command, kwargs))
+        if command[0] == "ffprobe":
+            metadata = {
+                "streams": [
+                    {"codec_type": "video", "codec_name": "h264", "width": 1280, "height": 720, "r_frame_rate": "30/1"},
+                    {"codec_type": "audio", "codec_name": "aac"},
+                ],
+                "format": {"duration": "2.0"},
+            }
+            return SimpleNamespace(returncode=0, stderr="", stdout=json.dumps(metadata))
         output = next(item.split("=", 1)[1] for item in command if item.startswith("--output="))
         path = Path(output)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -88,6 +97,11 @@ def test_remotion_adapter_copies_verified_media_and_builds_props(tmp_path):
     assert result["publication_allowed"] is False
     assert result["scene_count"] == 1
     assert result["missing_visual_count"] == 0
+    assert result["video_codec"] == "h264"
+    assert result["audio_codec"] == "aac"
+    assert result["probed_duration_seconds"] == 2.0
+    assert len(calls) == 2
+    assert calls[1][0][0] == "ffprobe"
     assert Path(result["caption_path"]).read_text().find("Original narration remains unchanged.") >= 0
     assert len(calls) == 1
     assert "--codec=h264" in calls[0][0]
