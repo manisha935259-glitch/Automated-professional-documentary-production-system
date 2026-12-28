@@ -132,6 +132,7 @@ def assemble_scene_timeline(
     audio_base = Path(audio_root)
     asset_base = Path(asset_root)
     used_ids: set[str] = set()
+    used_video_ids: set[str] = set()
     scenes: list[dict[str, Any]] = []
     cursor = 0.0
     for index, beat in enumerate(script.beats, start=1):
@@ -154,7 +155,7 @@ def assemble_scene_timeline(
         image_assets = [item for item in prepared_assets if item.get("media_type", "image") == "image"]
         video_assets = [item for item in prepared_assets if item.get("media_type") == "video"]
         selected, match_score = _select_asset(beat, image_assets, used_ids)
-        video_selected, video_match_score = _select_asset(beat, video_assets, set())
+        video_selected, video_match_score = _select_asset(beat, video_assets, used_video_ids)
         visual = beat.get("visual", {})
         show = beat.get("show", {})
         visual_asset = None
@@ -184,6 +185,7 @@ def assemble_scene_timeline(
             video_digest = hashlib.sha256(video_path.read_bytes()).hexdigest()
             if video_selected.get("sha256") != video_digest:
                 raise SceneAssemblyError(f"Beat {beat_id} video checksum mismatch.")
+            used_video_ids.add(str(video_selected.get("asset_id", "")))
             video_asset_candidate = {
                 "asset_id": str(video_selected.get("asset_id", "")),
                 "title": str(video_selected.get("title", "")),
