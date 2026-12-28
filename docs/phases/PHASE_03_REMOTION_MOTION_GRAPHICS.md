@@ -67,3 +67,12 @@ Added `app/editorial_shot_planner.py`. For each original beat it reads the exist
 Scene assembly now attaches this plan to every beat without changing narration. The Remotion adapter passes both original beat captions and the shot-plan style into the composition. Remotion applies the selected subtle camera direction, mask direction and neutral/warm/cool restrained photo grade.
 
 This remains a deterministic first pass: it does not yet understand the full documentary arc, detect visual continuity across neighbouring scenes, retrieve video footage, track callouts, or produce genuine animated maps/3D. Those require subsequent dedicated modules. New planner and adapter tests cover the classifications and prop hand-off.
+
+
+## Moving-footage playback integration
+
+Prepared NASA MP4 clips are now copied into the job-scoped Remotion public directory only after path and SHA-256 verification. The adapter passes a relative `video_src` to each scene and records the number of scenes containing moving footage in both the render result and manifest.
+
+The Remotion composition now uses its `Video` component for these backgrounds, muted so the original beat narration remains the audio track. If a scene has both a prepared video and a still image, moving footage takes visual priority; the still image remains the fallback when no clip is available. The existing restrained photo grade, camera-scale animation, directional mask and editorial dark overlay are applied to the footage.
+
+This is the first playback integration, not a complete editorial footage engine. Clips are currently played from their beginning; there is no semantic in/out-point selection, speed ramp, loop strategy, source-audio mix, scene-specific clip trim, optical flow, or automated visual relevance review. Shorter-than-scene source clips need duration-aware handling before production use. All downloaded material remains rights-review-required and preview-only.
