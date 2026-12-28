@@ -10,12 +10,15 @@ class FakeProvider:
     provider_id = "fake_nasa"
     provider_version = "test"
 
+    def __init__(self, media_type="image"):
+        self.media_type = media_type
+
     def search(self, query, limit=10):
         return [AssetCandidate(
             asset_id=f"NASA-{query[:8]}",
             title=f"Result for {query}",
             description="Mocked discovery candidate",
-            media_type="image",
+            media_type=self.media_type,
             date_created="2025-01-01",
             center="NASA",
             source_url="https://images.nasa.gov/details-mock.html",
@@ -59,8 +62,10 @@ def test_asset_discovery_uses_saved_json_and_persists_provenance(tmp_path, monke
         assert response.status_code == 200
         run = response.json()
         assert run["status"] == "succeeded"
-        assert run["result"]["provider_id"] == "fake_nasa"
-        assert run["result"]["candidate_count"] == 1
+        assert run["result"]["provider_id"] == "nasa_image_and_video_library"
+        assert run["result"]["candidate_count"] == 2
+        assert run["result"]["media_type_counts"] == {"image": 1, "video": 1}
+        assert {item["media_type"] for item in run["result"]["candidates"]} == {"image", "video"}
         assert run["result"]["candidates"][0]["license_status"] == "review_required"
 
         fetched = client.get(
@@ -68,6 +73,7 @@ def test_asset_discovery_uses_saved_json_and_persists_provenance(tmp_path, monke
         )
         assert fetched.status_code == 200
         assert fetched.json()["script_sha256"] == run["script_sha256"]
+        assert fetched.json()["result"]["media_type_counts"]["video"] == 1
         assert fetched.json()["result"]["candidates"][0]["asset_id"].startswith("NASA-")
 
 
