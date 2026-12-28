@@ -2,7 +2,7 @@ import json
 
 from app import main as application
 from app.production_pipeline import create_production_job, complete_stage, start_stage
-from app.worker import JobLease, SQLiteJobQueue, process_production_job
+from app.worker import JobLease, process_production_job, _job_from_payload
 
 
 RAW_JSON = json.dumps({
@@ -75,7 +75,7 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
 
 def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypatch):
     project, saved, payload = create_test_job(tmp_path, monkeypatch)
-    job = create_production_job(RAW_JSON, project["id"], saved["id"])
+    job = _job_from_payload(payload)
     start_stage(job, "script_validation")
     complete_stage(job, "script_validation", {"validated": True})
     start_stage(job, "scene_planning")
