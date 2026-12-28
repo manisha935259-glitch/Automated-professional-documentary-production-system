@@ -19,7 +19,11 @@ def test_build_beat_queries_uses_original_json_visual_metadata_and_deduplicates(
                 "show": {"scene": "Telescope in orbit"},
             },
             {
-                "visual": {"keywords": ["hubble telescope", "mirror"]},
+                "visual": {
+                    "keywords": ["Hubble telescope", "mirror"],
+                    "must": ["space observatory"],
+                    "title_must": ["NASA"],
+                },
                 "show": {"scene": "Telescope in orbit"},
             },
         ]
