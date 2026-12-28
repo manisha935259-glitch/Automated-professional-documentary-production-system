@@ -1,5 +1,7 @@
 import json
 
+import app.worker as worker_module
+
 from app import main as application
 from app.production_pipeline import create_production_job, complete_stage, start_stage
 from app.worker import JobLease, process_production_job, _job_from_payload
@@ -60,6 +62,15 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
             "result": {"candidate_count": 2},
         },
     )
+    monkeypatch.setattr(
+        worker_module, "_asset_preparation_output",
+        lambda application, job: {
+            "manifest_path": "data/assets/manifests/test.json",
+            "candidate_count": 2, "prepared_count": 1, "failed_count": 1,
+            "preparation_status": "partial", "rights_status": "review_required",
+            "publication_allowed": False,
+        },
+    )
 
     lease = JobLease(payload["job_id"], "test-worker", 9999999999, 1)
     process_production_job(lease)
@@ -70,7 +81,9 @@ def test_worker_executes_supported_stages_then_blocks_at_missing_engine(tmp_path
     assert result["stages"][1]["output"]["analysis_id"] == "analysis-1"
     assert result["stages"][2]["output"]["verification"] == "candidate_extraction_only_unverified"
     assert result["stages"][3]["output"]["candidate_count"] == 2
-    assert result["stages"][4]["output"]["blocked_reason"] == "STAGE_EXECUTOR_NOT_IMPLEMENTED"
+    assert result["stages"][4]["status"] == "succeeded"
+    assert result["stages"][4]["output"]["publication_allowed"] is False
+    assert result["stages"][5]["output"]["blocked_reason"] == "STAGE_EXECUTOR_NOT_IMPLEMENTED"
 
 
 def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypatch):
@@ -97,6 +110,15 @@ def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypat
             "result": {"candidate_count": 1},
         },
     )
+    monkeypatch.setattr(
+        worker_module, "_asset_preparation_output",
+        lambda application, job: {
+            "manifest_path": "data/assets/manifests/recovered.json",
+            "candidate_count": 1, "prepared_count": 1, "failed_count": 0,
+            "preparation_status": "succeeded", "rights_status": "review_required",
+            "publication_allowed": False,
+        },
+    )
 
     process_production_job(JobLease(payload["job_id"], "worker-b", 9999999999, 2))
 
@@ -104,3 +126,5 @@ def test_worker_recovers_interrupted_stage_before_continuing(tmp_path, monkeypat
     assert result["status"] == "blocked"
     assert result["stages"][1]["status"] == "succeeded"
     assert result["stages"][1]["attempts"] == 2
+    assert result["stages"][4]["status"] == "succeeded"
+    assert result["stages"][5]["status"] == "pending"
