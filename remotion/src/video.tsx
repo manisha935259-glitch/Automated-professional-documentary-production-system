@@ -83,7 +83,7 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
           </div>
         ) : null}
         {scene.diagram ? (
-          <div style={{ position: "absolute", right: width * 0.075, top: height * 0.3, width: width * 0.3, padding: 26, borderRadius: 18, background: "rgba(4,13,22,.82)", border: "1px solid rgba(255,255,255,.2)" }}>
+          <div style={{ flex: "0 0 32%", minWidth: 0, boxSizing: "border-box", padding: width * 0.022, borderRadius: 18, background: "rgba(4,13,22,.82)", border: "1px solid rgba(255,255,255,.2)" }}>
             <div style={{ fontSize: width * 0.018, marginBottom: 22, fontWeight: 700 }}>{scene.diagram.title}</div>
             {scene.diagram.nodes.map((node, nodeIndex) => (
               <div key={node.id} style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
@@ -93,6 +93,7 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
             ))}
           </div>
         ) : null}
+        </div>
         <div style={{ height: 3, background: "rgba(255,255,255,.18)", width: "100%" }}>
           <div style={{ width: (progress * 100) + "%", height: 3, background: "#5bd0e6" }} />
         </div>
