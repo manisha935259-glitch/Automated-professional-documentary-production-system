@@ -45,3 +45,13 @@ Added `NASAVideoPreparer` alongside the existing still-image preview preparer. F
 The worker routes still-image candidates to the image preparer and video candidates to the MP4 preparer, then writes one combined manifest. Scene assembly attaches the best-matching prepared video as `video_asset_candidate`. The Remotion composition plays a validated clip as a muted background, with the still image retained as fallback. The adapter verifies the copied file hash and probes source duration, H.264 codec, dimensions and frame rate. Clips shorter than the scene are not frozen or looped; they fall back to the still image.
 
 CI now has a real Remotion integration test that generates a short synthetic H.264 test-pattern MP4 with FFmpeg, passes it through the adapter, renders the composition and verifies the resulting MP4 plus the source-video metadata. This validates the actual moving-video playback path without downloading external footage. Rights for NASA assets remain review-required; no downloaded file is automatically approved for publication.
+
+
+## Preview render technical QC
+
+The worker quality-check stage now runs FFprobe stream/container/duration checks plus FFmpeg signal analysis:
+- blackdetect flags sustained near-black intervals (minimum 1 second).
+- silencedetect flags sustained audio silence (below -45 dB for at least 2 seconds).
+- Detected intervals and timestamps are stored in the QC JSON report.
+
+These detections are advisory warnings, not automatic failures. The channel's restrained dark visual style can intentionally contain dark shots, and narration can include deliberate pauses. Human editorial review remains necessary. The QC stage does not certify factual accuracy, word-level synchronization, music quality, licensing, or publication rights.

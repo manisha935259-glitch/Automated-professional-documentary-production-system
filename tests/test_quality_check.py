@@ -227,3 +227,24 @@ def test_ffmpeg_signal_analyzer_reports_unclosed_trailing_silence(tmp_path):
     assert result["silence_segments"] == [
         {"start_seconds": 8.0, "end_seconds": None, "duration_seconds": None}
     ]
+
+
+def test_qc_records_black_and_silence_as_advisory_warnings(tmp_path):
+    class SignalAnalyzer:
+        def analyze(self, video_path):
+            return {
+                "black_segments": [{"start_seconds": 0.0, "end_seconds": 1.2, "duration_seconds": 1.2}],
+                "silence_segments": [{"start_seconds": 4.0, "end_seconds": 6.5, "duration_seconds": 2.5}],
+            }
+
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    result = run_preview_quality_check(
+        timeline, render_output, render_root=root, inspector=inspector(metadata),
+        signal_analyzer=SignalAnalyzer(),
+    )
+    assert result["status"] == "passed_with_warnings"
+    assert len(result["signal_analysis"]["black_segments"]) == 1
+    assert len(result["signal_analysis"]["silence_segments"]) == 1
+    assert any("near-black" in warning for warning in result["warnings"])
+    assert any("silence segment" in warning for warning in result["warnings"])
+    assert result["publication_allowed"] is False
