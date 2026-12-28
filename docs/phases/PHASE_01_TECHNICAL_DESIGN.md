@@ -253,3 +253,29 @@ At the end of each step, run tests and fix failures before moving on.
 A developer can clone the repository, install the documented dependencies, start the app with one simple command, open a browser page, create a project, paste a script, save it unchanged and see a basic paragraph-based scene plan with exact source traceability.
 
 The increment is not done if it only contains placeholder screens, untested pseudocode, or claims that AI analysis works when no provider is connected.
+
+
+## 13. Current MVP implementation mapping
+
+The first implementation branch now includes these additional concrete routes:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/projects/{project_id}/scripts/upload` | Import UTF-8 TXT or Markdown |
+| POST | `/api/projects/{project_id}/scripts/{script_id}/versions` | Create an explicit child script version |
+| PATCH | `/api/projects/{project_id}/scenes/{scene_id}` | Update a scene's visual idea |
+| POST | `/api/projects/{project_id}/scenes/{scene_id}/split` | Split a draft scene at a validated word boundary |
+| POST | `/api/projects/{project_id}/scenes/{scene_id}/combine-next` | Combine a draft scene with its immediate next scene |
+| POST | `/api/projects/{project_id}/analysis/{analysis_id}/approve` | Approve the exact draft analysis |
+
+Timing estimates use the configurable `ESTIMATED_WORDS_PER_MINUTE` environment variable (default 150). The actual assumption is stored on the analysis record as `timing_rate_wpm`. Every scene duration is labelled `estimated`; no audio measurement is implied.
+
+Scene split/combine operations always rebuild narration excerpts from the immutable script version and validate that the ranges still form a complete, ordered partition. They are blocked for approved or stale analyses.
+
+The browser review page provides visual-idea editing, a suggested split point, combine-with-next controls, and plan approval. The split point is only a convenience suggestion; the operator can adjust it.
+
+## 14. Verification status
+
+Automated tests cover project creation, exact text/hash preservation, multilingual segmentation, TXT upload, unsupported and invalid UTF-8 files, timing assumptions, visual edits, approval, stale analyses, and split/combine traceability.
+
+The GitHub Actions workflow is committed. A successful Actions run must be observed before the implementation is described as test-verified. A committed test suite alone is not proof that tests pass.
