@@ -21,6 +21,7 @@ from app.narration_audio import (
     PiperCLIProvider, TTSProviderNotConfigured, synthesize_documentary_beats, write_audio_manifest,
 )
 from app.scene_assembly import assemble_scene_timeline, write_timeline_manifest
+from app.video_render import FFmpegPreviewRenderer, RenderProviderNotConfigured
 
 
 @dataclass(frozen=True)
@@ -247,6 +248,7 @@ def process_production_job(lease: JobLease) -> None:
         "asset_preparation": lambda: _asset_preparation_output(application, job),
         "narration_audio": lambda: _narration_audio_output(application, job),
         "scene_assembly": lambda: _scene_assembly_output(application, job),
+        "render": lambda: _render_output(application, job),
     }
 
     for stage_name in PIPELINE_STAGES:
@@ -269,11 +271,12 @@ def process_production_job(lease: JobLease) -> None:
             output = adapter()
             complete_stage(job, stage_name, output)
             _save_job(application, job)
-        except TTSProviderNotConfigured as exc:
+        except (TTSProviderNotConfigured, RenderProviderNotConfigured) as exc:
             stage.status = "pending"
             stage.started_at = None
             stage.finished_at = None
-            stage.output = {"blocked_reason": "TTS_PROVIDER_NOT_CONFIGURED", "message": str(exc)}
+            reason = "TTS_PROVIDER_NOT_CONFIGURED" if isinstance(exc, TTSProviderNotConfigured) else "RENDER_PROVIDER_NOT_CONFIGURED"
+            stage.output = {"blocked_reason": reason, "message": str(exc)}
             job.status = "blocked"
             _save_job(application, job)
             return
@@ -449,6 +452,42 @@ def _scene_assembly_output(application, job) -> dict:
         "scenes_missing_visuals": timeline["scenes_missing_visuals"],
         "publication_allowed": False,
         "render_ready": False,
+    }
+
+
+def _render_output(application, job) -> dict:
+    """Render a playable MP4 preview from the validated beat timeline."""
+    import json as json_module
+    from pathlib import Path
+
+    assembly_stage = next(stage for stage in job.stages if stage.name == "scene_assembly")
+    manifest_value = assembly_stage.output.get("manifest_path")
+    if not manifest_value:
+        raise RuntimeError("Scene assembly timeline manifest missing hai.")
+    manifest_path = Path(manifest_value).resolve()
+    timeline_root = (Path(application.DATA_DIR) / "timelines").resolve()
+    if not manifest_path.is_relative_to(timeline_root) or not manifest_path.is_file():
+        raise RuntimeError("Timeline manifest approved folder mein nahi mila.")
+    timeline = json_module.loads(manifest_path.read_text(encoding="utf-8"))
+    renderer = FFmpegPreviewRenderer.from_environment()
+    output_dir = Path(application.DATA_DIR) / "renders" / job.job_id
+    result = renderer.render(
+        timeline,
+        output_dir,
+        audio_root=Path(application.DATA_DIR) / "audio" / job.job_id,
+        asset_root=Path(application.DATA_DIR) / "assets",
+    )
+    return {
+        "video_path": result["video_path"],
+        "video_sha256": result["video_sha256"],
+        "video_size_bytes": result["video_size_bytes"],
+        "caption_path": result["caption_path"],
+        "scene_count": result["scene_count"],
+        "missing_visual_count": result["missing_visual_count"],
+        "duration_seconds": result["duration_seconds"],
+        "resolution": result["resolution"],
+        "render_kind": result["render_kind"],
+        "publication_allowed": result["publication_allowed"],
     }
 
 
