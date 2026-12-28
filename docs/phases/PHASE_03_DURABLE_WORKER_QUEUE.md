@@ -15,13 +15,14 @@
   5. Asset preparation downloads bounded NASA preview derivatives into a SHA-256 cache and writes rights-pending manifests.
   6. Narration audio generates one WAV per original JSON beat through local Piper when a voice model is configured; absent configuration blocks the job explicitly.
   7. Scene assembly verifies the exact JSON narration/audio, maps prepared preview assets to beats, and writes a duration-based timeline manifest. It never claims the timeline is a rendered video.
+  8. Render uses FFmpeg to create a playable H.264/AAC preview MP4 with still-image motion and an SRT caption sidecar. Missing images become explicit neutral slates; missing FFmpeg blocks the job.
 - Existing matching outputs are reused when their script fingerprints match, reducing duplicate work after restarts.
-- At the first stage without a real adapter (currently render), the job is marked `blocked` with `STAGE_EXECUTOR_NOT_IMPLEMENTED`. It is not marked completed.
+- At the first stage without a real adapter (currently quality check), the job is marked `blocked` with `STAGE_EXECUTOR_NOT_IMPLEMENTED`. It is not marked completed.
 - Run the worker with `python -m app.worker`. Keep it running as a separate process alongside the web app.
 
 ## Deliberate limits
 
-The worker does not yet create a combined narration mix, build motion graphics or 3D scenes, render video, or run final QC. Scene assembly currently creates a JSON timeline manifest only. It will stop at the first missing engine. The research stage only extracts candidate claims; authoritative source search and verification remain future work. NASA candidates are not automatically rights-cleared.
+The worker does not yet create a combined narration mix, build motion graphics or 3D scenes, advanced transitions, or final QC. The current FFmpeg output is a basic preview MP4, not the final professional master. It will stop at the first missing engine. The research stage only extracts candidate claims; authoritative source search and verification remain future work. NASA candidates are not automatically rights-cleared.
 
 ## Tests
 
