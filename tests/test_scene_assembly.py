@@ -157,7 +157,7 @@ def test_rejects_asset_file_outside_approved_root(tmp_path):
     outside = tmp_path / "outside.jpg"
     outside.write_bytes(b"not real but path should be rejected first")
     assets["assets"][0]["local_path"] = str(outside)
-    with pytest.raises(SceneAssemblyError, match="outside"):
+    with pytest.raises(SceneAssemblyError, match="bahar"):
         assemble_scene_timeline(
             sample_script(), audio, assets, audio_root=audio_root, asset_root=asset_root
         )
