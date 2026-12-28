@@ -184,9 +184,10 @@ def test_asset_preparation_routes_images_and_videos_to_separate_preparers(tmp_pa
     with application.connect_db() as connection:
         connection.execute(
             "INSERT INTO asset_discovery_runs "
-            "(id, project_id, script_id, status, result_json, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            ("discovery-1", project["id"], saved["id"], "succeeded", json.dumps(discovery), "2026-01-01T00:00:00Z"),
+            "(id, project_id, script_id, status, result_json, script_sha256, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("discovery-1", project["id"], saved["id"], "succeeded", json.dumps(discovery),
+             saved["source_payload_sha256"], "2026-01-01T00:00:00Z"),
         )
 
     routed = {}

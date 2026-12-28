@@ -377,7 +377,7 @@ class RemotionPreviewRenderer:
             "--output=" + str(video_path),
             "--public-dir=" + str(public_root),
             "--codec=h264",
-            "--scale=" + format(scale, ".8f"),
+            "--scale=" + repr(scale),
         ]
         try:
             result = self.runner(
