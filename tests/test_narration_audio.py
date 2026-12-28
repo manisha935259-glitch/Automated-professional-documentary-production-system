@@ -1,5 +1,6 @@
 import hashlib
 import json
+import sys
 import wave
 from pathlib import Path
 from types import SimpleNamespace
@@ -46,7 +47,7 @@ def provider(tmp_path, runner=None):
     model = tmp_path / "voice.onnx"
     model.write_bytes(b"model-placeholder")
     return PiperCLIProvider(
-        model, executable="piper-test", runner=runner or fake_runner
+        model, executable=sys.executable, runner=runner or fake_runner
     )
 
 
