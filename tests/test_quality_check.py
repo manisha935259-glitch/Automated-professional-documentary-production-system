@@ -41,6 +41,9 @@ def create_render_inputs(tmp_path, missing_visuals=0):
         "render_kind": "preview_only",
         "publication_allowed": False,
         "missing_visual_count": missing_visuals,
+        "scene_count": 2,
+        "duration_seconds": 3.0,
+        "resolution": "1280x720",
     }
     metadata = {
         "format": {"duration": "3.0"},
