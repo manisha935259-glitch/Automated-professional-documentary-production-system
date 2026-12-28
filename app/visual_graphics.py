@@ -178,6 +178,115 @@ def _draw_chart(
                   text, font=label_font, fill=(195, 207, 218, 255))
 
 
+
+def _diagram_spec(scene: dict[str, Any]) -> dict[str, Any] | None:
+    direction = scene.get("visual_direction", {})
+    data = direction.get("data", {}) if isinstance(direction, dict) else {}
+    if not isinstance(data, dict) or "diagram" not in data:
+        return None
+    diagram = data["diagram"]
+    if not isinstance(diagram, dict):
+        raise GraphicOverlayError("show.data.diagram object hona chahiye.")
+    title = _clean(diagram.get("title"), 72)
+    nodes = diagram.get("nodes")
+    edges = diagram.get("edges")
+    if not title or not isinstance(nodes, list) or not 2 <= len(nodes) <= 5:
+        raise GraphicOverlayError("Diagram title aur 2 se 5 nodes zaroori hain.")
+    normalized_nodes = []
+    node_ids = []
+    for node in nodes:
+        if not isinstance(node, dict):
+            raise GraphicOverlayError("Diagram node object hona chahiye.")
+        node_id = _clean(node.get("id"), 32)
+        label = _clean(node.get("label"), 42)
+        if not node_id or not label or node_id in node_ids:
+            raise GraphicOverlayError("Diagram node IDs unique aur labels non-empty hone chahiye.")
+        node_ids.append(node_id)
+        normalized_nodes.append({"id": node_id, "label": label})
+    if not isinstance(edges, list) or len(edges) != len(nodes) - 1:
+        raise GraphicOverlayError("Linear diagram mein har agle node ke liye ek edge zaroori hai.")
+    normalized_edges = []
+    for index, edge in enumerate(edges):
+        if not isinstance(edge, dict):
+            raise GraphicOverlayError("Diagram edge object hona chahiye.")
+        source = edge.get("from")
+        target = edge.get("to")
+        if source != node_ids[index] or target != node_ids[index + 1]:
+            raise GraphicOverlayError("Diagram edges nodes ko diye gaye order mein jodein.")
+        normalized_edges.append({"label": _clean(edge.get("label"), 24)})
+    return {"title": title, "nodes": normalized_nodes, "edges": normalized_edges}
+
+
+def _draw_diagram(
+    draw: ImageDraw.ImageDraw,
+    diagram: dict[str, Any],
+    *,
+    width: int,
+    height: int,
+    margin: int,
+    scale: float,
+) -> None:
+    panel_width = round(width * 0.43)
+    panel_height = round(height * 0.40)
+    left = width - margin - panel_width
+    top = margin + round(55 * scale)
+    right = width - margin
+    bottom = top + panel_height
+    draw.rounded_rectangle(
+        (left, top, right, bottom),
+        radius=max(8, round(14 * scale)),
+        fill=(7, 15, 24, 210),
+        outline=(255, 255, 255, 65),
+        width=max(1, round(scale)),
+    )
+    pad = round(18 * scale)
+    title_font = _font(max(12, round(17 * scale)))
+    title = _fit_text(draw, diagram["title"], title_font, panel_width - 2 * pad)
+    draw.text((left + pad, top + pad // 2), title,
+              font=title_font, fill=(248, 250, 252, 255))
+    nodes = diagram["nodes"]
+    edges = diagram["edges"]
+    available_width = panel_width - 2 * pad
+    gap = max(10, round(14 * scale))
+    node_width = (available_width - gap * (len(nodes) - 1)) // len(nodes)
+    node_height = round(panel_height * 0.39)
+    node_y = top + round(panel_height * 0.39)
+    node_font = _font(max(9, round(11 * scale)))
+    for index, node in enumerate(nodes):
+        x = left + pad + index * (node_width + gap)
+        draw.rounded_rectangle(
+            (x, node_y, x + node_width, node_y + node_height),
+            radius=max(5, round(8 * scale)),
+            fill=(26, 55, 72, 235),
+            outline=(75, 190, 220, 220),
+            width=max(1, round(2 * scale)),
+        )
+        label = _fit_text(draw, node["label"], node_font, node_width - round(10 * scale))
+        bounds = draw.textbbox((0, 0), label, font=node_font)
+        text_x = x + (node_width - (bounds[2] - bounds[0])) // 2
+        text_y = node_y + (node_height - (bounds[3] - bounds[1])) // 2 - bounds[1]
+        draw.text((text_x, text_y), label, font=node_font, fill=(248, 250, 252, 255))
+        if index < len(edges):
+            next_x = x + node_width + gap
+            start_x = x + node_width + round(2 * scale)
+            end_x = next_x - round(4 * scale)
+            center_y = node_y + node_height // 2
+            draw.line((start_x, center_y, end_x, center_y),
+                      fill=(75, 190, 220, 255), width=max(2, round(2 * scale)))
+            arrow = max(4, round(6 * scale))
+            draw.polygon(
+                [(end_x, center_y), (end_x - arrow, center_y - arrow // 2),
+                 (end_x - arrow, center_y + arrow // 2)],
+                fill=(75, 190, 220, 255),
+            )
+            edge_label = edges[index]["label"]
+            if edge_label:
+                edge_label = _fit_text(draw, edge_label, node_font, gap + round(8 * scale))
+                text_w = draw.textbbox((0, 0), edge_label, font=node_font)[2]
+                draw.text((start_x - max(0, (text_w - gap) // 2), node_y + node_height + round(9 * scale)),
+                          edge_label, font=node_font, fill=(195, 207, 218, 255))
+
+
 def create_scene_overlay(
     scene: dict[str, Any],
     destination: str | Path,
@@ -208,6 +317,9 @@ def create_scene_overlay(
     labels = [_clean(item, 28) for item in keywords if _clean(item)]
     labels = labels[:3]
     chart = _chart_spec(scene)
+    diagram = _diagram_spec(scene)
+    if chart is not None and diagram is not None:
+        raise GraphicOverlayError("Ek scene mein chart ya diagram mein se ek hi visual data panel rakhein.")
 
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image, "RGBA")
@@ -276,6 +388,8 @@ def create_scene_overlay(
 
     if chart is not None:
         _draw_chart(draw, chart, width=width, height=height, margin=margin, scale=scale)
+    if diagram is not None:
+        _draw_diagram(draw, diagram, width=width, height=height, margin=margin, scale=scale)
 
     path = Path(destination)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -293,4 +407,5 @@ def create_scene_overlay(
         "graphic_type": "editorial_lower_third_v1",
         "chart_type": chart["type"] if chart else None,
         "chart_title": chart["title"] if chart else None,
+        "diagram_title": diagram["title"] if diagram else None,
     }
