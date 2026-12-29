@@ -23,7 +23,13 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | Process diagrams | JSON `show.data.diagram` + Pillow/Remotion | Linear 2–5 node diagrams; Remotion now animates node entrances and connectors sequentially | Branching diagrams, scientific illustrations, maps, orbital geometry, 3D and advanced transitions |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
-## Latest Remotion increment (2026-12-29)\n\n- Added sequential spring-based node entrances and animated connectors to Remotion process diagrams.\n- Expanded the CI smoke input to render a chart scene followed by a three-node process-diagram scene, exercising multi-scene sequencing and both panel types.\n- The change is implemented but awaits its own GitHub Actions verification; do not count it as verified until the new run passes.\n\n## Latest footage-selection increment (2026-12-29)
+## Latest Remotion increment (2026-12-29)\n\n- Added sequential spring-based node entrances and animated connectors to Remotion process diagrams.\n- Expanded the CI smoke input to render a chart scene followed by a three-node process-diagram scene, exercising multi-scene sequencing and both panel types.\n- The change is implemented but awaits its own GitHub Actions verification; do not count it as verified until the new run passes.\n\n## Latest camera-treatment increment (2026-12-29)
+
+- Moving-footage scenes now receive a measured camera drift rather than the stronger still-photo dolly, avoiding compounded motion when the source clip already contains camera movement.
+- Still-photo scenes retain the subtle dolly treatment; charts, diagrams, maps and scientific-detail archetypes keep their dedicated motion presets.
+- Added a regression test for moving-footage treatment. CI verification is required before calling this increment validated.
+
+## Latest footage-selection increment (2026-12-29)
 
 - Replaced flat keyword-overlap ranking with a deterministic weighted editorial score: explicit required terms, title-required terms, keywords and scene description are scored separately.
 - Asset title matches carry more weight than broad description matches; explicit `visual.avoid` terms reject a candidate rather than merely lowering its score.
