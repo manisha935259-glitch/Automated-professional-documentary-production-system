@@ -23,7 +23,7 @@ from app.narration_audio import (
 )
 from app.scene_assembly import assemble_scene_timeline, write_timeline_manifest
 from app.video_render import FFmpegPreviewRenderer, RenderProviderNotConfigured
-from app.quality_check import FFmpegSignalAnalyzer, FFprobeInspector, QCProviderNotConfigured, run_preview_quality_check, write_qc_report
+from app.quality_check import FFmpegLoudnessAnalyzer, FFmpegSignalAnalyzer, FFprobeInspector, QCProviderNotConfigured, run_preview_quality_check, write_qc_report
 
 
 @dataclass(frozen=True)
@@ -552,10 +552,11 @@ def _quality_check_output(application, job) -> dict:
     render_output = stages["render"].output
     inspector = FFprobeInspector.from_environment()
     signal_analyzer = FFmpegSignalAnalyzer.from_environment()
+    loudness_analyzer = FFmpegLoudnessAnalyzer.from_environment()
     render_root = Path(application.DATA_DIR) / "renders" / job.job_id
     report = run_preview_quality_check(
         timeline, render_output, render_root=render_root, inspector=inspector,
-        signal_analyzer=signal_analyzer,
+        signal_analyzer=signal_analyzer, loudness_analyzer=loudness_analyzer,
     )
     report_path = write_qc_report(
         report, Path(application.DATA_DIR) / "qc" / job.job_id / "qc_report.json"
