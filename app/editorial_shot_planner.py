@@ -72,6 +72,11 @@ def plan_editorial_shot(beat: dict[str, Any]) -> dict[str, Any]:
         "cinematic_observation": "subtle_dolly",
         "editorial_bridge": "restrained_title_reveal",
     }
+    # Moving footage already contains camera motion. Use a near-static drift
+    # instead of applying the stronger still-photo dolly on top of it.
+    motion_preset = motion_by_archetype[archetype]
+    if archetype == "cinematic_observation" and show_type in {"footage", "video"}:
+        motion_preset = "measured_camera_drift"
     mood_grade = (
         "warm_neutral" if any(word in mood for word in ("warm", "human", "hope"))
         else "cool_neutral" if any(word in mood for word in ("cold", "tense", "mysterious", "space"))
@@ -83,7 +88,7 @@ def plan_editorial_shot(beat: dict[str, Any]) -> dict[str, Any]:
         "archetype": archetype,
         "story_role": story_role,
         "visual_layer": visual_layer,
-        "motion_preset": motion_by_archetype[archetype],
+        "motion_preset": motion_preset,
         "mask_preset": "soft_directional_reveal" if visual_layer == "photography" else "clean_graphic_reveal",
         "grade_preset": mood_grade,
         "transition_in": "match_cut" if archetype in {"cinematic_observation", "scientific_detail"} else "dissolve",
