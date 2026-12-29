@@ -168,6 +168,46 @@ class FFmpegSignalAnalyzer:
             })
         return {"black_segments": black, "silence_segments": silence}
 
+
+class FFmpegLoudnessAnalyzer:
+    """Measure integrated programme loudness and true peak using EBU R128."""
+
+    def __init__(self, *, executable="ffmpeg", timeout_seconds=180, runner=subprocess.run):
+        self.executable = executable
+        self.timeout_seconds = timeout_seconds
+        self.runner = runner
+
+    @classmethod
+    def from_environment(cls):
+        executable = os.environ.get("FFMPEG_BIN", "ffmpeg").strip() or "ffmpeg"
+        if shutil.which(executable) is None and not Path(executable).is_file():
+            raise QCProviderNotConfigured("Loudness analysis ke liye FFmpeg executable nahi mila.")
+        return cls(executable=executable)
+
+    def analyze(self, video_path):
+        command = [
+            self.executable, "-hide_banner", "-nostats", "-i", str(video_path),
+            "-vn", "-filter_complex", "ebur128=peak=true", "-f", "null", "-",
+        ]
+        try:
+            result = self.runner(command, capture_output=True, text=True,
+                                 timeout=self.timeout_seconds, check=False)
+        except subprocess.TimeoutExpired as exc:
+            raise QualityCheckError("EBU R128 loudness analysis timeout ho gaya.") from exc
+        if result.returncode != 0:
+            raise QualityCheckError((getattr(result, "stderr", "") or "EBU R128 analysis failed.")[-1200:])
+        log = getattr(result, "stderr", "") or ""
+        integrated = re.findall(r"^\\s*I:\\s*(-?\\d+(?:\\.\\d+)?)\\s*LUFS", log, re.MULTILINE)
+        true_peak = re.findall(r"^\\s*Peak:\\s*(-?\\d+(?:\\.\\d+)?)\\s*dBFS", log, re.MULTILINE)
+        if not integrated or not true_peak:
+            raise QualityCheckError("FFmpeg EBU R128 output mein integrated loudness ya true peak missing hai.")
+        return {
+            "integrated_loudness_lufs": float(integrated[-1]),
+            "true_peak_dbfs": float(true_peak[-1]),
+            "measurement_standard": "EBU_R128",
+        }
+
+
 def run_preview_quality_check(
     timeline: dict[str, Any],
     render_output: dict[str, Any],
@@ -175,6 +215,7 @@ def run_preview_quality_check(
     render_root: str | Path,
     inspector: FFprobeInspector,
     signal_analyzer: FFmpegSignalAnalyzer | None = None,
+    loudness_analyzer: FFmpegLoudnessAnalyzer | None = None,
 ) -> dict[str, Any]:
     if render_output.get("render_kind") != "preview_only":
         raise QualityCheckError("QC ko preview-only render output chahiye.")
@@ -272,6 +313,7 @@ def run_preview_quality_check(
     if abs(float(render_output.get("duration_seconds", 0)) - duration) > tolerance:
         raise QualityCheckError("Render manifest duration FFprobe se match nahi karti.")
     signal_result = signal_analyzer.analyze(video) if signal_analyzer else {"black_segments": [], "silence_segments": []}
+    loudness_result = loudness_analyzer.analyze(video) if loudness_analyzer else None
     srt_result = inspect_srt(captions, len(scenes), duration)
     # Caption cues must preserve the source beat text and follow assembled scene boundaries.
     for index, (scene, cue) in enumerate(zip(scenes, srt_result["cues"], strict=True), start=1):
@@ -297,6 +339,13 @@ def run_preview_quality_check(
         warnings.append(f"{len(signal_result['black_segments'])} sustained near-black segment(s) mile; editorial review zaroori hai.")
     if signal_result["silence_segments"]:
         warnings.append(f"{len(signal_result['silence_segments'])} silence segment(s) mile; audio review zaroori hai.")
+    if loudness_result is not None:
+        integrated = loudness_result["integrated_loudness_lufs"]
+        true_peak = loudness_result["true_peak_dbfs"]
+        if not -18.0 <= integrated <= -14.0:
+            warnings.append(f"Integrated loudness {integrated:.1f} LUFS target band (-18 to -14 LUFS) se bahar hai.")
+        if true_peak > -1.0:
+            warnings.append(f"True peak {true_peak:.1f} dBFS recommended -1.0 dBFS ceiling se upar hai.")
     if missing_visuals:
         warnings.append(f"{missing_visuals} scene(s) mein visual missing tha; neutral slate render hua.")
     return {
@@ -314,11 +363,13 @@ def run_preview_quality_check(
         "caption_cue_count": srt_result["cue_count"],
         "missing_visual_count": missing_visuals,
         "signal_analysis": signal_result,
+        "audio_loudness": loudness_result,
         "technical_checks_passed": [
             "mp4_container_signature", "video_sha256", "video_stream", "audio_stream",
             "h264_aac_codecs", "audio_video_start_time_sync", "audio_video_stream_duration_sync", "audio_stream_full_duration", "minimum_resolution", "timeline_duration", "scene_count",
             "render_manifest_consistency", "srt_cues", "caption_text_matches_narration",
             "caption_timing_matches_timeline", "black_frame_analysis", "silence_analysis",
+            *(["ebu_r128_loudness_and_true_peak"] if loudness_result is not None else []),
         ],
         "publication_allowed": False,
         "warnings": warnings,
