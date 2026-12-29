@@ -197,8 +197,8 @@ class FFmpegLoudnessAnalyzer:
         if result.returncode != 0:
             raise QualityCheckError((getattr(result, "stderr", "") or "EBU R128 analysis failed.")[-1200:])
         log = getattr(result, "stderr", "") or ""
-        integrated = re.findall(r"^\\s*I:\\s*(-?\\d+(?:\\.\\d+)?)\\s*LUFS", log, re.MULTILINE)
-        true_peak = re.findall(r"^\\s*Peak:\\s*(-?\\d+(?:\\.\\d+)?)\\s*dBFS", log, re.MULTILINE)
+        integrated = re.findall(r"^\s*I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", log, re.MULTILINE)
+        true_peak = re.findall(r"^\s*Peak:\s*(-?\d+(?:\.\d+)?)\s*dBFS", log, re.MULTILINE)
         if not integrated or not true_peak:
             raise QualityCheckError("FFmpeg EBU R128 output mein integrated loudness ya true peak missing hai.")
         return {
