@@ -57,7 +57,15 @@ def make_timeline(tmp_path: Path, *, with_visual: bool = True):
                     },
                     "callouts": [
                         {"label": "Primary mirror", "detail": "Segmented optical surface", "x": 68, "y": 31}
-                    ]
+                    ],
+                    "route_map": {
+                        "title": "Mission route",
+                        "points": [
+                            {"id": "a", "label": "Launch", "lat": 28.6, "lon": 77.2},
+                            {"id": "b", "label": "Orbit", "lat": 19.1, "lon": 72.9},
+                            {"id": "c", "label": "Landing", "lat": 13.1, "lon": 80.3}
+                        ]
+                    }
                 },
             },
         }],
@@ -108,6 +116,8 @@ def test_remotion_adapter_copies_verified_media_and_builds_props(tmp_path):
     assert scene["visual_style"]["motion_preset"] == "subtle_dolly"
     assert scene["visual_style"]["grade_preset"] == "cool_neutral"
     assert scene["callouts"] == [{"label": "Primary mirror", "detail": "Segmented optical surface", "x": 68.0, "y": 31.0}]
+    assert scene["route_map"]["title"] == "Mission route"
+    assert len(scene["route_map"]["points"]) == 3
     assert scene["audio_src"].startswith("audio/")
     assert scene["visual_src"].startswith("assets/")
     assert (tmp_path / "renders" / "remotion-public" / scene["audio_src"]).is_file()
@@ -135,6 +145,25 @@ def test_callout_validation_rejects_out_of_frame_coordinates():
     with pytest.raises(RenderError, match="coordinates invalid"):
         _callout_props({"callouts": [{"label": "Bad anchor", "x": 120, "y": 30}]})
 
+
+
+
+def test_route_map_validation_rejects_invalid_coordinates_and_duplicate_ids():
+    from app.remotion_render import _route_map_props
+
+    invalid = {"route_map": {"title": "Bad map", "points": [
+        {"id": "a", "label": "A", "lat": 91, "lon": 0},
+        {"id": "b", "label": "B", "lat": 0, "lon": 1},
+    ]}}
+    with pytest.raises(RenderError, match="geographic coordinates invalid"):
+        _route_map_props(invalid)
+
+    duplicate = {"route_map": {"title": "Bad map", "points": [
+        {"id": "a", "label": "A", "lat": 0, "lon": 0},
+        {"id": "a", "label": "B", "lat": 1, "lon": 1},
+    ]}}
+    with pytest.raises(RenderError, match="geographic coordinates invalid"):
+        _route_map_props(duplicate)
 
 def test_remotion_adapter_handles_missing_visual_but_keeps_narration(tmp_path):
     timeline = make_timeline(tmp_path, with_visual=False)
