@@ -6,6 +6,7 @@ import {
 import { editorial, editorialShadow } from "./editorial";
 
 export type ChartPoint = { label: string; value: number };
+export type RouteMapPoint = { id: string; label: string; lat: number; lon: number };
 export type DocumentaryScene = {
   id: string; chapter: string; title: string; caption?: string; duration_seconds: number;
   visual_src?: string; video_src?: string; audio_src?: string;
@@ -16,6 +17,7 @@ export type DocumentaryScene = {
   chart?: { title: string; unit?: string; points: ChartPoint[] };
   diagram?: { title: string; nodes: { id: string; label: string }[] };
   callouts?: { label: string; detail?: string; x: number; y: number }[];
+  route_map?: { title: string; points: RouteMapPoint[] };
 };
 export type DocumentaryProps = { title: string; scenes: DocumentaryScene[]; fps?: number };
 
@@ -90,7 +92,7 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
     : "inset(" + (100 - reveal) + "% 0 0 0)";
   const chartValues = scene.chart ? scene.chart.points.map((point) => point.value) : [];
   const max = Math.max(1, ...chartValues);
-  const sidePanel = Boolean(scene.chart || scene.diagram);
+  const sidePanel = Boolean(scene.chart || scene.diagram || scene.route_map);
   const titleWidth = sidePanel ? "58%" : "78%";
   const titleSize = Math.min(width * (sidePanel ? 0.054 : 0.062), height * 0.105);
 
@@ -244,6 +246,50 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
               }}>{scene.chart.unit}</div> : null}
             </div>
           ) : null}
+
+
+          {scene.route_map ? (() => {
+            const points = scene.route_map!.points;
+            const lons = points.map((point) => point.lon), lats = points.map((point) => point.lat);
+            const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+            const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+            const lonSpan = Math.max(0.0001, maxLon - minLon), latSpan = Math.max(0.0001, maxLat - minLat);
+            const projected = points.map((point) => ({
+              x: 34 + ((point.lon - minLon) / lonSpan) * 332,
+              y: 28 + (1 - (point.lat - minLat) / latSpan) * 214,
+            }));
+            const path = projected.map((point, i) => (i ? "L " : "M ") + point.x + " " + point.y).join(" ");
+            return (
+              <div style={{ flex: "0 0 36%", minWidth: 0, boxSizing: "border-box",
+                padding: width * 0.018, borderRadius: 12, background: "rgba(10,20,29,.92)",
+                border: "1px solid " + editorial.color.line, boxShadow: editorialShadow }}>
+                <div style={{ fontSize: width * 0.016, marginBottom: 10, fontWeight: 700,
+                  color: editorial.color.paper }}>{scene.route_map!.title}</div>
+                <svg viewBox="0 0 400 270" width="100%" role="img" aria-label={scene.route_map!.title}>
+                  {[0,1,2,3].map((line) => <g key={line} stroke="rgba(153,180,185,.13)" strokeWidth="1">
+                    <path d={"M 20 " + (35 + line * 65) + " H 380"} />
+                    <path d={"M " + (40 + line * 105) + " 15 V 255"} />
+                  </g>)}
+                  <path d={path} fill="none" stroke="#D1A66C" strokeWidth="3.5"
+                    strokeLinecap="round" strokeLinejoin="round" strokeDasharray="520"
+                    strokeDashoffset={interpolate(frame, [8,38], [520,0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })} />
+                  {projected.map((point, i) => {
+                    const entrance = spring({ frame: Math.max(0, frame - 12 - i * 9), fps,
+                      config: { damping: 24, stiffness: 105, mass: 0.75 } });
+                    return <g key={points[i].id} opacity={interpolate(entrance,[0,1],[0,1])}>
+                      <circle cx={point.x} cy={point.y} r="10" fill="#183D43" stroke="#A7C9C2" strokeWidth="2" />
+                      <text x={point.x} y={point.y+4} textAnchor="middle" fill="#F1EEE6" fontSize="11">{i+1}</text>
+                      <text x={point.x} y={point.y-16} textAnchor="middle" fill="#E5E9E7" fontSize="11">{points[i].label}</text>
+                    </g>;
+                  })}
+                </svg>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4,
+                  color: editorial.color.muted, fontSize: width * 0.0095 }}>
+                  {points.map((point,i) => <span key={point.id}>{i+1}. {point.label}</span>)}
+                </div>
+              </div>
+            );
+          })() : null}
 
           {scene.diagram ? (
             <div style={{
