@@ -50,11 +50,6 @@ def make_timeline(tmp_path: Path, *, with_visual: bool = True):
                 "scene": "A telescope in orbit",
                 "title_must": ["A telescope in orbit"],
                 "data": {
-                    "chart": {
-                        "title": "Measured values",
-                        "unit": "units",
-                        "points": [{"label": "A", "value": 3}, {"label": "B", "value": 6}],
-                    },
                     "callouts": [
                         {"label": "Primary mirror", "detail": "Segmented optical surface", "x": 68, "y": 31}
                     ],
