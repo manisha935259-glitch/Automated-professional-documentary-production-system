@@ -23,6 +23,14 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | Process diagrams | JSON `show.data.diagram` + Pillow/Remotion | Linear 2–5 node diagrams; Remotion now animates node entrances and connectors sequentially | Branching diagrams, scientific illustrations, maps, orbital geometry, 3D and advanced transitions |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
+## Latest audio-master QC increment (2026-12-29)
+
+- Added FFmpeg EBU R128 analysis to measure integrated programme loudness (LUFS) and true peak (dBFS).
+- The worker's real quality-check stage now runs loudness analysis in addition to FFprobe stream checks and black/silence analysis.
+- Editorial target is reported as a warning when integrated loudness falls outside -18 to -14 LUFS or true peak exceeds -1.0 dBFS; measurement failure blocks QC. This is a review target, not an automatic loudness normalizer.
+- QC report stores measured values and includes the EBU R128 check in its technical-check list.
+- Added parser, out-of-band warning and measurement-failure regression tests. GitHub Actions verification is pending.
+
 ## Latest Remotion map increment (2026-12-29)
 
 - Added validated route-map scene data with 2–8 ordered geographic points, unique IDs, labels and bounded latitude/longitude.
