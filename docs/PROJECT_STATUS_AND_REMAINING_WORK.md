@@ -23,6 +23,14 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | Process diagrams | JSON `show.data.diagram` + Pillow/Remotion | Linear 2–5 node diagrams; Remotion now animates node entrances and connectors sequentially | Branching diagrams, scientific illustrations, maps, orbital geometry, 3D and advanced transitions |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
+## Latest Remotion map increment (2026-12-29)
+
+- Added validated route-map scene data with 2–8 ordered geographic points, unique IDs, labels and bounded latitude/longitude.
+- Remotion renders an offline vector route panel with a projected route line, restrained geographic grid, sequential numbered markers and labels.
+- This is a schematic route map, not a street-level basemap; it makes no external tile or network requests.
+- Adapter tests cover prop transfer and invalid geographic coordinates/duplicate IDs. Chart, process diagram and route-map panels are mutually exclusive per scene.
+- CI verification is pending for this increment.
+
 ## Latest Remotion increment (2026-12-29)\n\n- Added sequential spring-based node entrances and animated connectors to Remotion process diagrams.\n- Expanded the CI smoke input to render a chart scene followed by a three-node process-diagram scene, exercising multi-scene sequencing and both panel types.\n- The change is implemented but awaits its own GitHub Actions verification; do not count it as verified until the new run passes.\n\n## Latest Remotion callout increment (2026-12-29)
 
 - Timeline scene data may now carry up to three editorial callouts with explicit normalized x/y anchor coordinates, a short label, and optional detail.
