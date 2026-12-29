@@ -16,6 +16,12 @@ def test_photo_beat_gets_subtle_cinematic_treatment():
     assert result["layout"] == "full_bleed_editorial"
 
 
+def test_moving_footage_uses_measured_drift_to_avoid_double_camera_motion():
+    result = plan_editorial_shot(beat(show_type="video", kind="footage"))
+    assert result["archetype"] == "cinematic_observation"
+    assert result["motion_preset"] == "measured_camera_drift"
+
+
 def test_chart_has_priority_over_generic_footage():
     result = plan_editorial_shot(beat(data={"chart": {"title": "Measured data"}}))
     assert result["archetype"] == "data_explainer"
