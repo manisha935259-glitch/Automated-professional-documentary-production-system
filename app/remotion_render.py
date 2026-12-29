@@ -145,6 +145,33 @@ def _diagram_props(data: Any) -> dict[str, Any] | None:
     return {"title": diagram["title"], "nodes": normalized}
 
 
+def _callout_props(data: Any) -> list[dict[str, Any]]:
+    if not isinstance(data, dict) or "callouts" not in data:
+        return []
+    callouts = data["callouts"]
+    if not isinstance(callouts, list) or not 1 <= len(callouts) <= 3:
+        raise RenderError("Remotion callouts mein 1 se 3 annotations hone chahiye.")
+    normalized = []
+    for item in callouts:
+        if not isinstance(item, dict):
+            raise RenderError("Remotion callout object hona chahiye.")
+        label = item.get("label")
+        x, y = item.get("x"), item.get("y")
+        if (
+            not isinstance(label, str) or not label.strip() or len(label) > 72
+            or isinstance(x, bool) or not isinstance(x, (int, float))
+            or isinstance(y, bool) or not isinstance(y, (int, float))
+            or not math.isfinite(float(x)) or not math.isfinite(float(y))
+            or not 3 <= float(x) <= 97 or not 5 <= float(y) <= 90
+        ):
+            raise RenderError("Callout label aur normalized x/y coordinates invalid hain.")
+        detail = item.get("detail", "")
+        if not isinstance(detail, str) or len(detail) > 140:
+            raise RenderError("Callout detail string aur 140 characters se kam hona chahiye.")
+        normalized.append({"label": label.strip(), "detail": detail.strip(), "x": float(x), "y": float(y)})
+    return normalized
+
+
 class RemotionPreviewRenderer:
     provider_id = "remotion_preview"
     provider_version = "4.0.551"
@@ -335,6 +362,7 @@ class RemotionPreviewRenderer:
             data = direction.get("data", {}) if isinstance(direction, dict) else {}
             chart = _chart_props(data)
             diagram = _diagram_props(data)
+            callouts = _callout_props(data)
             if chart is not None and diagram is not None:
                 raise RenderError("Ek Remotion scene mein chart ya diagram mein se ek hi panel allowed hai.")
             props_scene = {
@@ -360,6 +388,8 @@ class RemotionPreviewRenderer:
                 props_scene["chart"] = chart
             if diagram:
                 props_scene["diagram"] = diagram
+            if callouts:
+                props_scene["callouts"] = callouts
             props_scenes.append(props_scene)
 
         props = {
