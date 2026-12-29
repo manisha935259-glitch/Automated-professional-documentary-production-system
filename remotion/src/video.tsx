@@ -15,6 +15,7 @@ export type DocumentaryScene = {
   };
   chart?: { title: string; unit?: string; points: ChartPoint[] };
   diagram?: { title: string; nodes: { id: string; label: string }[] };
+  callouts?: { label: string; detail?: string; x: number; y: number }[];
 };
 export type DocumentaryProps = { title: string; scenes: DocumentaryScene[]; fps?: number };
 
@@ -116,6 +117,44 @@ const SceneCard: React.FC<{ scene: DocumentaryScene; index: number; total: numbe
       ) : (
         <AbsoluteFill style={{ background: "radial-gradient(ellipse at 76% 36%, #203847 0%, #142633 38%, #080F18 78%)" }} />
       )}
+
+      {scene.callouts?.map((callout, calloutIndex) => {
+        const calloutEntrance = spring({
+          frame: Math.max(0, frame - calloutIndex * 8), fps,
+          config: { damping: 26, stiffness: 76, mass: 0.9 },
+        });
+        const calloutOpacity = interpolate(calloutEntrance, [0, 1], [0, 1]);
+        const calloutShift = interpolate(calloutEntrance, [0, 1], [10, 0]);
+        return (
+          <div key={callout.label + calloutIndex} style={{
+            position: "absolute", left: callout.x + "%", top: callout.y + "%",
+            maxWidth: width * 0.24, minWidth: width * 0.13,
+            opacity: calloutOpacity, transform: "translateY(" + calloutShift + "px)",
+            pointerEvents: "none",
+          }}>
+            <div style={{
+              width: 9, height: 9, borderRadius: "50%",
+              background: editorial.color.amber, border: "2px solid #F1EEE6",
+              boxShadow: "0 0 0 5px rgba(205,166,108,.18)",
+              marginBottom: 9,
+            }} />
+            <div style={{
+              borderLeft: "2px solid " + editorial.color.amber,
+              padding: "7px 11px", background: "rgba(7,15,22,.88)",
+              boxShadow: "0 8px 26px rgba(0,0,0,.22)",
+            }}>
+              <div style={{
+                color: editorial.color.paper, fontSize: Math.max(12, width * 0.013),
+                fontWeight: 700, lineHeight: 1.25, overflowWrap: "anywhere",
+              }}>{callout.label}</div>
+              {callout.detail ? <div style={{
+                marginTop: 5, color: "#C5D0D2", fontSize: Math.max(10, width * 0.010),
+                lineHeight: 1.35, overflowWrap: "anywhere",
+              }}>{callout.detail}</div> : null}
+            </div>
+          </div>
+        );
+      }) : null}
 
       <AbsoluteFill style={{
         padding: (height * 0.075) + "px " + (width * 0.075) + "px",
