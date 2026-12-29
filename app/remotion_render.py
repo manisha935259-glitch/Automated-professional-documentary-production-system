@@ -172,6 +172,35 @@ def _callout_props(data: Any) -> list[dict[str, Any]]:
     return normalized
 
 
+def _route_map_props(data: Any) -> dict[str, Any] | None:
+    """Validate an offline vector route map with 2–8 ordered geographic points."""
+    if not isinstance(data, dict) or "route_map" not in data:
+        return None
+    route_map = data["route_map"]
+    if not isinstance(route_map, dict):
+        raise RenderError("Remotion route_map object hona chahiye.")
+    title, points = route_map.get("title"), route_map.get("points")
+    if not isinstance(title, str) or not title.strip() or len(title) > 90:
+        raise RenderError("Remotion route_map title invalid hai.")
+    if not isinstance(points, list) or not 2 <= len(points) <= 8:
+        raise RenderError("Remotion route_map mein 2 se 8 ordered points hone chahiye.")
+    normalized, seen = [], set()
+    for point in points:
+        if not isinstance(point, dict):
+            raise RenderError("Remotion route_map point object hona chahiye.")
+        pid, label, lat, lon = point.get("id"), point.get("label"), point.get("lat"), point.get("lon")
+        if (not isinstance(pid, str) or not pid.strip() or pid in seen
+            or not isinstance(label, str) or not label.strip() or len(label) > 64
+            or isinstance(lat, bool) or not isinstance(lat, (int, float))
+            or isinstance(lon, bool) or not isinstance(lon, (int, float))
+            or not math.isfinite(float(lat)) or not math.isfinite(float(lon))
+            or not -90 <= float(lat) <= 90 or not -180 <= float(lon) <= 180):
+            raise RenderError("Remotion route_map point IDs, labels ya geographic coordinates invalid hain.")
+        seen.add(pid)
+        normalized.append({"id": pid, "label": label.strip(), "lat": float(lat), "lon": float(lon)})
+    return {"title": title.strip(), "points": normalized}
+
+
 class RemotionPreviewRenderer:
     provider_id = "remotion_preview"
     provider_version = "4.0.551"
@@ -363,8 +392,9 @@ class RemotionPreviewRenderer:
             chart = _chart_props(data)
             diagram = _diagram_props(data)
             callouts = _callout_props(data)
-            if chart is not None and diagram is not None:
-                raise RenderError("Ek Remotion scene mein chart ya diagram mein se ek hi panel allowed hai.")
+            route_map = _route_map_props(data)
+            if sum(item is not None for item in (chart, diagram, route_map)) > 1:
+                raise RenderError("Ek Remotion scene mein chart, diagram ya route_map mein se ek hi panel allowed hai.")
             props_scene = {
                 "id": str(scene.get("beat_id") or "scene-" + str(index)),
                 "chapter": str(scene.get("chapter") or "DOCUMENTARY"),
@@ -390,6 +420,8 @@ class RemotionPreviewRenderer:
                 props_scene["diagram"] = diagram
             if callouts:
                 props_scene["callouts"] = callouts
+            if route_map:
+                props_scene["route_map"] = route_map
             props_scenes.append(props_scene)
 
         props = {
