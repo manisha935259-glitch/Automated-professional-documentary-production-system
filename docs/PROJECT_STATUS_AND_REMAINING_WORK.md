@@ -23,7 +23,16 @@ This status distinguishes **foundation code** from **working end-to-end producti
 | Process diagrams | JSON `show.data.diagram` + Pillow/Remotion | Linear 2–5 node diagrams; Remotion now animates node entrances and connectors sequentially | Branching diagrams, scientific illustrations, maps, orbital geometry, 3D and advanced transitions |
 | CI/testing | Active | GitHub Actions syntax and pytest workflow | Keep green as worker/render integrations are added |
 
-## Latest Remotion increment (2026-12-29)\n\n- Added sequential spring-based node entrances and animated connectors to Remotion process diagrams.\n- Expanded the CI smoke input to render a chart scene followed by a three-node process-diagram scene, exercising multi-scene sequencing and both panel types.\n- The change is implemented but awaits its own GitHub Actions verification; do not count it as verified until the new run passes.\n\n## Latest camera-treatment increment (2026-12-29)
+## Latest Remotion increment (2026-12-29)\n\n- Added sequential spring-based node entrances and animated connectors to Remotion process diagrams.\n- Expanded the CI smoke input to render a chart scene followed by a three-node process-diagram scene, exercising multi-scene sequencing and both panel types.\n- The change is implemented but awaits its own GitHub Actions verification; do not count it as verified until the new run passes.\n\n## Latest Remotion callout increment (2026-12-29)
+
+- Timeline scene data may now carry up to three editorial callouts with explicit normalized x/y anchor coordinates, a short label, and optional detail.
+- The Python render adapter validates labels, text lengths, finite coordinate values, and safe in-frame bounds before passing data to Remotion.
+- Remotion renders restrained amber anchor markers and dark editorial label plates with sequential entrances; narration and source media remain unchanged.
+- Added adapter regression coverage for valid callout prop transfer and rejection of out-of-frame coordinates.
+- Coordinates are authored anchors, not computer-vision tracking. Automatic object tracking and map layers remain future work.
+- CI verification is pending for this increment.
+
+## Latest camera-treatment increment (2026-12-29)
 
 - Moving-footage scenes now receive a measured camera drift rather than the stronger still-photo dolly, avoiding compounded motion when the source clip already contains camera movement.
 - Still-photo scenes retain the subtle dolly treatment; charts, diagrams, maps and scientific-detail archetypes keep their dedicated motion presets.
