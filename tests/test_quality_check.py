@@ -308,11 +308,11 @@ def test_ebu_r128_analyzer_parses_integrated_loudness_and_true_peak(tmp_path):
         return SimpleNamespace(
             returncode=0, stdout="",
             stderr=(
-                "Integrated loudness:\\n"
-                "    I:         -16.2 LUFS\\n"
-                "    LRA:         3.1 LU\\n"
-                "True peak:\\n"
-                "    Peak:      -1.4 dBFS\\n"
+                "Integrated loudness:\n"
+                "    I:         -16.2 LUFS\n"
+                "    LRA:         3.1 LU\n"
+                "True peak:\n"
+                "    Peak:      -1.4 dBFS\n"
             ),
         )
 
