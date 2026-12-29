@@ -54,7 +54,10 @@ def make_timeline(tmp_path: Path, *, with_visual: bool = True):
                         "title": "Measured values",
                         "unit": "units",
                         "points": [{"label": "A", "value": 3}, {"label": "B", "value": 6}],
-                    }
+                    },
+                    "callouts": [
+                        {"label": "Primary mirror", "detail": "Segmented optical surface", "x": 68, "y": 31}
+                    ]
                 },
             },
         }],
@@ -104,6 +107,7 @@ def test_remotion_adapter_copies_verified_media_and_builds_props(tmp_path):
     assert scene["caption"] == "Original narration remains unchanged."
     assert scene["visual_style"]["motion_preset"] == "subtle_dolly"
     assert scene["visual_style"]["grade_preset"] == "cool_neutral"
+    assert scene["callouts"] == [{"label": "Primary mirror", "detail": "Segmented optical surface", "x": 68.0, "y": 31.0}]
     assert scene["audio_src"].startswith("audio/")
     assert scene["visual_src"].startswith("assets/")
     assert (tmp_path / "renders" / "remotion-public" / scene["audio_src"]).is_file()
@@ -123,6 +127,13 @@ def test_remotion_adapter_copies_verified_media_and_builds_props(tmp_path):
     assert Path(result["caption_path"]).read_text().find("Original narration remains unchanged.") >= 0
     assert "--codec=h264" in calls[0][0]
     assert any(item.startswith("--public-dir=") for item in calls[0][0])
+
+
+def test_callout_validation_rejects_out_of_frame_coordinates():
+    from app.remotion_render import _callout_props
+
+    with pytest.raises(RenderError, match="coordinates invalid"):
+        _callout_props({"callouts": [{"label": "Bad anchor", "x": 120, "y": 30}]})
 
 
 def test_remotion_adapter_handles_missing_visual_but_keeps_narration(tmp_path):
