@@ -8,6 +8,7 @@ import pytest
 
 from app.quality_check import (
     FFprobeInspector,
+    FFmpegLoudnessAnalyzer,
     QCProviderNotConfigured,
     QualityCheckError,
     inspect_srt,
@@ -299,3 +300,59 @@ def test_reads_stream_duration_from_duration_ts_and_time_base(tmp_path):
         timeline, render_output, render_root=root, inspector=inspector(metadata)
     )
     assert "audio_video_stream_duration_sync" in result["technical_checks_passed"]
+
+
+def test_ebu_r128_analyzer_parses_integrated_loudness_and_true_peak(tmp_path):
+    def runner(command, **kwargs):
+        assert "ebur128=peak=true" in command
+        return SimpleNamespace(
+            returncode=0, stdout="",
+            stderr=(
+                "Integrated loudness:\\n"
+                "    I:         -16.2 LUFS\\n"
+                "    LRA:         3.1 LU\\n"
+                "True peak:\\n"
+                "    Peak:      -1.4 dBFS\\n"
+            ),
+        )
+
+    result = FFmpegLoudnessAnalyzer(runner=runner).analyze(tmp_path / "preview.mp4")
+    assert result == {
+        "integrated_loudness_lufs": -16.2,
+        "true_peak_dbfs": -1.4,
+        "measurement_standard": "EBU_R128",
+    }
+
+
+def test_loudness_outside_editorial_target_band_is_reported_as_warning(tmp_path):
+    class LoudnessAnalyzer:
+        def analyze(self, video_path):
+            return {
+                "integrated_loudness_lufs": -22.0,
+                "true_peak_dbfs": -0.2,
+                "measurement_standard": "EBU_R128",
+            }
+
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    result = run_preview_quality_check(
+        timeline, render_output, render_root=root, inspector=inspector(metadata),
+        loudness_analyzer=LoudnessAnalyzer(),
+    )
+    assert result["audio_loudness"]["integrated_loudness_lufs"] == -22.0
+    assert any("Integrated loudness" in warning for warning in result["warnings"])
+    assert any("True peak" in warning for warning in result["warnings"])
+    assert "ebu_r128_loudness_and_true_peak" in result["technical_checks_passed"]
+
+
+def test_loudness_measurement_failure_blocks_qc(tmp_path):
+    class LoudnessAnalyzer:
+        def analyze(self, video_path):
+            raise QualityCheckError("EBU R128 measurement failed")
+
+    root, timeline, render_output, metadata = create_render_inputs(tmp_path)
+    with pytest.raises(QualityCheckError, match="EBU R128 measurement failed"):
+        run_preview_quality_check(
+            timeline, render_output, render_root=root, inspector=inspector(metadata),
+            loudness_analyzer=LoudnessAnalyzer(),
+        )
+
